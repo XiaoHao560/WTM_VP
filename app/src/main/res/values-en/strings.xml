@@ -82,7 +82,7 @@
     <string name="logs_clear">Clear logs</string>
     <string name="logs_clear_confirm">Clear all runtime logs?</string>
     <string name="logs_share">Export logs</string>
-    <string name="logs_export_filename">WTM_VP.log</string>
+    <string name="logs_export_filename">WTM_VP_logs.zip</string>
     <string name="logs_export_success">Log file is ready</string>
     <string name="common_cancel">Cancel</string>
     <string name="common_confirm">Confirm</string>
@@ -98,4 +98,24 @@
     <string name="monitor_notification_denied">Notification permission is not granted. The foreground service notification may not be visible normally</string>
     <string name="fgs_special_use_subtype">Monitor the War Thunder Mobile process and apply or restore voice resources when the user enables automation</string>
     <string name="shizuku_install_url">https://shizuku.rikka.app/</string>
+    <string name="logs_category_hint">Log type</string>
+    <string name="logs_category_app">App log</string>
+    <string name="logs_category_logcat">Logcat</string>
+    <string name="logs_category_crash">Crash history</string>
+    <string name="logs_category_crash_report">Latest crash report</string>
+    <string name="logs_cleared">Logs cleared</string>
+    <string name="logs_clear_failed">Failed to clear logs</string>
+    <string name="crash_title">The app encountered an error</string>
+    <string name="crash_description">The app encountered an uncaught exception and saved a crash report. Export the logs to report the problem, or restart the app</string>
+    <string name="crash_type_label">Exception type: %1$s</string>
+    <string name="crash_message_label">Message: %1$s</string>
+    <string name="crash_location_label">Crash location: %1$s</string>
+    <string name="crash_report_title">Full crash report</string>
+    <string name="crash_unknown">Unknown</string>
+    <string name="crash_no_report">The crash report could not be read. Try exporting all logs</string>
+    <string name="crash_export">Export logs</string>
+    <string name="crash_restart">Restart app</string>
+    <string name="crash_export_filename">WTM_VP_crash_logs.zip</string>
+    <string name="crash_export_success">Crash logs exported</string>
+    <string name="crash_export_failed">Failed to export crash logs</string>
 </resources>

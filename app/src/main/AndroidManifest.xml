@@ -21,6 +21,11 @@
         android:theme="@style/AppTheme">
 
         <activity
+            android:name=".ui.CrashActivity"
+            android:exported="false"
+            android:process=":crash"
+            android:theme="@style/AppTheme" />
+        <activity
             android:name=".ui.LogViewerActivity"
             android:exported="false" />
         <activity

@@ -5,6 +5,7 @@ import android.os.RemoteException;
 
 import com.xiaohao.wtm.vp.shizuku.IUserService;
 import com.xiaohao.wtm.vp.utils.Log;
+import com.xiaohao.wtm.vp.utils.LogManager;
 
 import java.io.File;
 import java.io.IOException;
@@ -30,23 +31,31 @@ public final class VoicePackController {
         if (pack == null) {
             throw new IOException("请先选择语音包");
         }
+        Log.i("VoicePackController", "准备应用语音包：" + pack.name + "，ID=" + pack.id);
+        LogManager.getInstance(context).flushSync();
         ShizukuManager shizuku = ShizukuManager.getInstance(context);
         shizuku.refresh();
+        Log.d("VoicePackController", "刷新 Shizuku 状态完成，状态=" + shizuku.getStatus());
         IUserService service = shizuku.getUserService();
+        Log.i("VoicePackController", "已取得 Shizuku UserService Binder");
         AppStateStore state = new AppStateStore(context);
         VoicePackManager packs = new VoicePackManager(context);
         File sourceDirectory = packs.getPackDirectory(pack.id);
         File backupDirectory = packs.getBackupDirectory();
         File manifest = new File(backupDirectory, "manifest.json");
 
+        Log.d("VoicePackController", "检查上次未完成的文件操作，当前状态=" + state.getOperationState());
         recoverOperationWithoutManifest(state, backupDirectory, manifest, service);
 
         if (!sourceDirectory.isDirectory()) {
             throw new IOException("所选语音包文件不存在，请重新导入");
         }
+        Log.d("VoicePackController", "源语音包目录=" + sourceDirectory.getAbsolutePath()
+                + "，目录存在=" + sourceDirectory.isDirectory());
         if (!isGameRunning(context)) {
             throw new IOException("GAME_NOT_RUNNING");
         }
+        Log.i("VoicePackController", "已确认游戏进程正在运行");
         if (state.isApplied() && !manifest.isFile()) {
             throw new IOException("应用状态显示语音包已应用，但原始备份清单缺失，请勿继续覆盖游戏文件");
         }
@@ -58,6 +67,7 @@ public final class VoicePackController {
 
         // 切换语音包前必须先删除上一语音包写入的文件，再从备份恢复原始文件
         if (state.isApplied() || manifest.exists()) {
+            Log.i("VoicePackController", "检测到已有语音包或备份，开始先恢复原始游戏文件");
             state.beginRestore();
             boolean restored = service.restoreVoicePack(GAME_SOUND_DIRECTORY, backupDirectory.getAbsolutePath());
             if (!restored) {
@@ -65,16 +75,26 @@ public final class VoicePackController {
                 throw new IOException("上一个语音包恢复失败，原始备份仍已保留，请先重试恢复");
             }
             state.markRestored();
+            Log.i("VoicePackController", "上一个语音包已恢复，开始准备应用新语音包");
         }
 
         if (!isGameRunning(context)) {
             throw new IOException("GAME_NOT_RUNNING");
         }
         state.beginApply(pack.id);
+        Log.i("VoicePackController", "已持久化 APPLYING 状态，准备调用远程文件操作");
+        LogManager.getInstance(context).flushSync();
         // 文件覆盖期间保持监控前台服务运行，降低应用进程被系统清理的概率
         MonitorServiceManager.sync(context);
-        String result = service.applyVoicePack(sourceDirectory.getAbsolutePath(),
-                GAME_SOUND_DIRECTORY, backupDirectory.getAbsolutePath());
+        String result;
+        try {
+            result = service.applyVoicePack(sourceDirectory.getAbsolutePath(),
+                    GAME_SOUND_DIRECTORY, backupDirectory.getAbsolutePath());
+        } catch (Exception remoteError) {
+            Log.e("VoicePackController", "调用 Shizuku UserService 应用语音包时发生异常", remoteError);
+            throw remoteError;
+        }
+        Log.i("VoicePackController", "Shizuku UserService 返回应用结果：" + result);
         if (result == null || !result.startsWith("OK:")) {
             Log.e("VoicePackController", "语音包应用失败：" + result);
             // 文件覆盖中途失败时，使用已写入的清单尝试回滚
@@ -93,7 +113,7 @@ public final class VoicePackController {
         }
 
         state.markApplied(pack.id);
-        Log.i("VoicePackController", "语音包应用成功：" + pack.name + "，" + result);
+        Log.i("VoicePackController", "语音包应用状态已持久化为 APPLIED：" + pack.name + "，" + result);
     }
 
     public static synchronized void restore(Context context) throws Exception {
@@ -131,7 +151,10 @@ public final class VoicePackController {
                 || AppStateStore.OP_RESTORING.equals(operation);
         if (interruptedRemoteOperation) {
             // UserService 的文件方法使用同步锁，这次恢复调用会等待上一次远程复制操作完全退出
-            service.restoreVoicePack(GAME_SOUND_DIRECTORY, backupDirectory.getAbsolutePath());
+            Log.w("VoicePackController", "发现未完成操作且恢复清单缺失，尝试确认远程文件操作是否仍在执行");
+            boolean restored = service.restoreVoicePack(GAME_SOUND_DIRECTORY, backupDirectory.getAbsolutePath());
+            Log.i("VoicePackController", "中断操作恢复检查结果=" + restored
+                    + "，清单是否存在=" + manifest.isFile());
             if (manifest.isFile()) {
                 return false;
             }
@@ -145,6 +168,7 @@ public final class VoicePackController {
         }
         state.markRestored();
         Log.i("VoicePackController", "检测到上次操作已在清单生成前或恢复完成后中断，已校正应用状态");
+        LogManager.getInstance().flushSync();
         return true;
     }
 

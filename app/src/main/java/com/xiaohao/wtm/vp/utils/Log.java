@@ -22,6 +22,19 @@ public final class Log {
         remoteLogFile = path == null || path.trim().isEmpty() ? null : new File(path);
     }
 
+    /** 获取 Shizuku UserService 正在使用的共享日志文件 */
+    public static File getRemoteLogFile() {
+        return remoteLogFile;
+    }
+
+    public static int v(String tag, String message) {
+        return write(android.util.Log.VERBOSE, "VERBOSE", tag, message, null);
+    }
+
+    public static int v(String tag, String message, Throwable throwable) {
+        return write(android.util.Log.VERBOSE, "VERBOSE", tag, message, throwable);
+    }
+
     public static int d(String tag, String message) {
         return write(android.util.Log.DEBUG, "DEBUG", tag, message, null);
     }

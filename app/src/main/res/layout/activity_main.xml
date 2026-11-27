@@ -129,6 +129,7 @@
 
                         <com.google.android.material.textfield.MaterialAutoCompleteTextView
                             android:id="@+id/pack_spinner"
+                            android:saveEnabled="false"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:inputType="none"

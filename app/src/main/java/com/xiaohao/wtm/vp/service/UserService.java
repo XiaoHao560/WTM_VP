@@ -13,6 +13,10 @@ import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
+import java.nio.charset.StandardCharsets;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Locale;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.util.ArrayList;
@@ -29,7 +33,54 @@ public class UserService extends IUserService.Stub {
     @Override
     public void initializeLog(String logFilePath) {
         Log.setRemoteLogFile(logFilePath);
-        Log.i("WTM_VP_UserService", "已连接应用共享日志文件");
+        installRemoteCrashHandler();
+        Log.i("WTM_VP_UserService", "已连接应用共享日志文件：" + logFilePath);
+    }
+
+    /** Shizuku UserService 运行在独立进程，单独记录该进程的未捕获异常 */
+    private void installRemoteCrashHandler() {
+        Thread.setDefaultUncaughtExceptionHandler((thread, error) -> {
+            String threadName = thread == null ? "Unknown" : thread.getName();
+            Log.e("WTM_VP_UserService", "Shizuku UserService 发生未捕获异常，线程="
+                    + threadName, error);
+            saveRemoteCrashReport(threadName, error);
+            android.os.Process.killProcess(android.os.Process.myPid());
+            System.exit(10);
+        });
+    }
+
+    /** 将 Shizuku 特权进程崩溃写入应用共用的崩溃日志目录 */
+    private void saveRemoteCrashReport(String threadName, Throwable error) {
+        File logFile = Log.getRemoteLogFile();
+        if (logFile == null) {
+            return;
+        }
+        File directory = logFile.getParentFile();
+        if (directory == null) {
+            return;
+        }
+        String report = "【Shizuku UserService 崩溃】\n"
+                + "崩溃时间：" + new SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.getDefault())
+                .format(new Date()) + "\n"
+                + "进程 ID：" + android.os.Process.myPid() + "\n"
+                + "线程：" + threadName + "\n"
+                + "异常类型：" + error.getClass().getName() + "\n"
+                + "异常描述：" + (error.getMessage() == null ? "无" : error.getMessage()) + "\n\n"
+                + android.util.Log.getStackTraceString(error) + "\n";
+        byte[] bytes = report.getBytes(StandardCharsets.UTF_8);
+        try (FileOutputStream output = new FileOutputStream(new File(directory, "Crash.log"), true)) {
+            output.write(bytes);
+            output.getFD().sync();
+        } catch (Exception writeError) {
+            Log.e("WTM_VP_UserService", "写入特权进程崩溃历史失败", writeError);
+        }
+        try (FileOutputStream output = new FileOutputStream(
+                new File(directory, "crash_report_current.txt"), false)) {
+            output.write(bytes);
+            output.getFD().sync();
+        } catch (Exception writeError) {
+            Log.e("WTM_VP_UserService", "写入特权进程崩溃报告失败", writeError);
+        }
     }
 
     @Override
@@ -150,8 +201,12 @@ public class UserService extends IUserService.Stub {
                 return "ERROR:BACKUP_ALREADY_EXISTS";
             }
 
+            long operationStartedAt = SystemClock.elapsedRealtime();
+            Log.i("WTM_VP_UserService", "开始准备语音包文件：" + sourceRoot.getAbsolutePath()
+                    + "，目标目录=" + targetRoot.getAbsolutePath());
             List<File> sourceFiles = new ArrayList<>();
             collectBankFiles(sourceRoot, sourceRoot, sourceFiles);
+            Log.i("WTM_VP_UserService", "语音包文件扫描完成，文件数=" + sourceFiles.size());
             if (sourceFiles.isEmpty()) {
                 return "ERROR:NO_BANK_FILES";
             }
@@ -175,6 +230,8 @@ public class UserService extends IUserService.Stub {
                 File target = resolveInside(targetRoot, relativePath);
                 File originalBackup = resolveInside(backupFiles, relativePath);
                 boolean originalExists = target.exists();
+                Log.d("WTM_VP_UserService", "开始备份目标文件：" + relativePath
+                        + "，原文件存在=" + originalExists + "，新文件大小=" + source.length());
                 if (originalExists) {
                     if (!target.isFile()) {
                         throw new IOException("目标路径已被目录占用：" + relativePath);
@@ -185,18 +242,22 @@ public class UserService extends IUserService.Stub {
                     }
                     copyFile(target, originalBackup);
                 }
+                Log.d("WTM_VP_UserService", "目标文件备份检查完成：" + relativePath
+                        + "，原文件大小=" + (originalExists ? target.length() : 0L));
                 JSONObject item = new JSONObject();
                 item.put("path", relativePath.replace(File.separatorChar, '/'));
                 item.put("originalExists", originalExists);
                 entries.put(item);
             }
 
+            Log.i("WTM_VP_UserService", "原始游戏文件备份完成，准备写入恢复清单");
             JSONObject manifest = new JSONObject();
             manifest.put("version", 1);
             manifest.put("fileCount", entries.length());
             manifest.put("files", entries);
             writeAtomic(manifestFile, manifest.toString());
 
+            Log.i("WTM_VP_UserService", "恢复清单已写入，开始覆盖游戏目录文件");
             int copiedCount = 0;
             for (File source : sourceFiles) {
                 String relativePath = getRelativePath(sourceRoot, source);
@@ -210,8 +271,11 @@ public class UserService extends IUserService.Stub {
                 }
                 copyFile(source, target);
                 copiedCount++;
+                Log.d("WTM_VP_UserService", "已写入游戏文件：" + relativePath
+                        + "，进度=" + copiedCount + "/" + sourceFiles.size());
             }
-            Log.i("WTM_VP_UserService", "语音包应用完成，文件数=" + copiedCount);
+            Log.i("WTM_VP_UserService", "语音包应用完成，文件数=" + copiedCount
+                    + "，耗时=" + (SystemClock.elapsedRealtime() - operationStartedAt) + "ms");
             return "OK:" + copiedCount;
         } catch (Exception e) {
             Log.e("WTM_VP_UserService", "应用语音包失败，保留备份以便恢复", e);

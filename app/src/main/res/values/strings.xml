@@ -82,7 +82,7 @@
     <string name="logs_clear">清空日志</string>
     <string name="logs_clear_confirm">确定清空全部运行日志吗？</string>
     <string name="logs_share">导出日志</string>
-    <string name="logs_export_filename">WTM_VP.log</string>
+    <string name="logs_export_filename">WTM_VP_logs.zip</string>
     <string name="logs_export_success">日志已准备好</string>
     <string name="common_cancel">取消</string>
     <string name="common_confirm">确定</string>
@@ -98,4 +98,24 @@
     <string name="monitor_notification_denied">通知权限未授予，后台服务通知可能无法正常显示</string>
     <string name="fgs_special_use_subtype">监控战争雷霆游戏进程，并在用户启用自动化后应用或恢复语音资源</string>
     <string name="shizuku_install_url">https://shizuku.rikka.app/zh-hans/</string>
+    <string name="logs_category_hint">日志类型</string>
+    <string name="logs_category_app">应用日志</string>
+    <string name="logs_category_logcat">Logcat 日志</string>
+    <string name="logs_category_crash">历史崩溃记录</string>
+    <string name="logs_category_crash_report">最近一次崩溃报告</string>
+    <string name="logs_cleared">日志已清空</string>
+    <string name="logs_clear_failed">清理日志失败</string>
+    <string name="crash_title">应用发生异常</string>
+    <string name="crash_description">应用遇到了未处理的异常，崩溃报告已保存。你可以导出日志后反馈问题，或重新启动应用</string>
+    <string name="crash_type_label">异常类型：%1$s</string>
+    <string name="crash_message_label">异常信息：%1$s</string>
+    <string name="crash_location_label">崩溃位置：%1$s</string>
+    <string name="crash_report_title">完整崩溃报告</string>
+    <string name="crash_unknown">未知</string>
+    <string name="crash_no_report">无法读取崩溃报告，请尝试导出全部日志</string>
+    <string name="crash_export">导出日志</string>
+    <string name="crash_restart">重新启动应用</string>
+    <string name="crash_export_filename">WTM_VP_crash_logs.zip</string>
+    <string name="crash_export_success">崩溃日志已导出</string>
+    <string name="crash_export_failed">导出崩溃日志失败</string>
 </resources>

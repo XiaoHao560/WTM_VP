@@ -5,7 +5,6 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
-import android.widget.ArrayAdapter;
 
 import androidx.annotation.Nullable;
 
@@ -15,6 +14,7 @@ import com.xiaohao.wtm.vp.manager.AppStateStore;
 import com.xiaohao.wtm.vp.manager.MonitorServiceManager;
 import com.xiaohao.wtm.vp.manager.ThemeManager;
 import com.xiaohao.wtm.vp.utils.Log;
+import com.xiaohao.wtm.vp.utils.DropdownMenuHelper;
 import com.xiaohao.wtm.vp.utils.ToastUtils;
 
 /** 设置页面，管理外观、透明悬浮窗辅助和卸载前提示 */
@@ -53,27 +53,39 @@ public class SettingsActivity extends BaseActivity {
         refreshOverlaySwitch();
     }
 
+    @Override
+    protected void onPostResume() {
+        super.onPostResume();
+        if (binding != null && state != null) {
+            refreshThemeModeDropdown();
+        }
+    }
+
     private void setupAppearance() {
         binding.switchDynamicColor.setChecked(state.isDynamicColorEnabled());
         binding.switchDynamicColor.setOnCheckedChangeListener((button, checked) -> {
             state.setDynamicColorEnabled(checked);
             Log.i("SettingsActivity", "Material You 动态取色设置变更为：" + checked);
-            recreate();
+            recreateForAppearanceChange();
         });
 
+        refreshThemeModeDropdown();
+        binding.themeModeDropdown.setOnItemClickListener((parent, view, position, id) -> {
+            state.setThemeMode(position);
+            ThemeManager.applySavedTheme(this);
+        });
+    }
+
+    /** 根据持久化设置重绑完整主题选项，避免 Activity 状态恢复后列表被当前文本过滤 */
+    private void refreshThemeModeDropdown() {
         String[] options = new String[]{
                 getString(R.string.theme_mode_system),
                 getString(R.string.theme_mode_light),
                 getString(R.string.theme_mode_dark)
         };
-        ArrayAdapter<String> adapter = new ArrayAdapter<>(this,
-                android.R.layout.simple_list_item_1, options);
-        binding.themeModeDropdown.setAdapter(adapter);
-        binding.themeModeDropdown.setText(options[state.getThemeMode()], false);
-        binding.themeModeDropdown.setOnItemClickListener((parent, view, position, id) -> {
-            state.setThemeMode(position);
-            ThemeManager.applySavedTheme(this);
-        });
+        int selectedIndex = Math.max(0, Math.min(options.length - 1, state.getThemeMode()));
+        DropdownMenuHelper.setItems(this, binding.themeModeDropdown,
+                options, options[selectedIndex]);
     }
 
     private void setupOverlay() {

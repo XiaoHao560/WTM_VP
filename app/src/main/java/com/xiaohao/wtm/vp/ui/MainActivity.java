@@ -12,7 +12,6 @@ import android.provider.Settings;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.view.View;
-import android.widget.ArrayAdapter;
 import android.widget.EditText;
 
 import androidx.annotation.Nullable;
@@ -27,6 +26,7 @@ import com.xiaohao.wtm.vp.manager.ShizukuManager;
 import com.xiaohao.wtm.vp.manager.VoicePackController;
 import com.xiaohao.wtm.vp.manager.VoicePackManager;
 import com.xiaohao.wtm.vp.utils.Log;
+import com.xiaohao.wtm.vp.utils.DropdownMenuHelper;
 import com.xiaohao.wtm.vp.utils.ToastUtils;
 
 import java.io.IOException;
@@ -112,6 +112,15 @@ public class MainActivity extends BaseActivity {
         handler.removeCallbacks(gameRefreshRunnable);
         handler.post(gameRefreshRunnable);
         updateControls();
+    }
+
+    @Override
+    protected void onPostResume() {
+        super.onPostResume();
+        // 视图层级状态恢复结束后重新绑定完整候选列表，防止 AutoCompleteTextView 只保留已选文本
+        if (binding != null && state != null) {
+            refreshPackList(state.getSelectedPackId());
+        }
     }
 
     @Override
@@ -306,14 +315,11 @@ public class MainActivity extends BaseActivity {
         if (selectedPack == null && !voicePacks.isEmpty()) {
             selectedPack = voicePacks.get(0);
         }
-        ArrayAdapter<String> adapter = new ArrayAdapter<>(this,
-                android.R.layout.simple_list_item_1, names);
-        binding.packSpinner.setAdapter(adapter);
+        String selectedName = selectedPack == null ? "" : selectedPack.name;
+        DropdownMenuHelper.setItems(this, binding.packSpinner, names, selectedName);
         if (selectedPack != null) {
-            binding.packSpinner.setText(selectedPack.name, false);
             state.setSelectedPackId(selectedPack.id);
         } else {
-            binding.packSpinner.setText("", false);
             state.setSelectedPackId("");
         }
         updatePackInformation();
@@ -390,10 +396,12 @@ public class MainActivity extends BaseActivity {
             shizukuManager.refresh();
             return;
         }
-        setBusy(true, getString(R.string.voice_pack_operation_applying));
         VoicePackManager.VoicePack pack = selectedPack;
+        Log.i("MainActivity", "收到语音包应用请求：" + pack.name + "，ID=" + pack.id);
+        setBusy(true, getString(R.string.voice_pack_operation_applying));
         executor.execute(() -> {
             try {
+                Log.i("MainActivity", "开始在后台线程执行语音包应用：" + pack.name);
                 if (!VoicePackController.isGameRunning(this)) {
                     runOnUiThread(() -> {
                         setBusy(false, null);
@@ -402,6 +410,7 @@ public class MainActivity extends BaseActivity {
                     return;
                 }
                 VoicePackController.apply(this, pack);
+                Log.i("MainActivity", "语音包控制器已返回成功：" + pack.name);
                 runOnUiThread(() -> {
                     setBusy(false, null);
                     refreshShizukuState();
@@ -410,7 +419,7 @@ public class MainActivity extends BaseActivity {
                     ToastUtils.show(this, getString(R.string.voice_pack_apply_success));
                 });
             } catch (Exception e) {
-                Log.e("MainActivity", "应用语音包失败", e);
+                Log.e("MainActivity", "应用语音包发生异常", e);
                 runOnUiThread(() -> {
                     setBusy(false, null);
                     updateControls();
