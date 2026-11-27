@@ -1,0 +1,145 @@
+package com.xiaohao.wtm.vp.ui;
+
+import android.content.Intent;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.provider.Settings;
+import android.widget.ArrayAdapter;
+
+import androidx.annotation.Nullable;
+
+import com.xiaohao.wtm.vp.R;
+import com.xiaohao.wtm.vp.databinding.ActivitySettingsBinding;
+import com.xiaohao.wtm.vp.manager.AppStateStore;
+import com.xiaohao.wtm.vp.manager.MonitorServiceManager;
+import com.xiaohao.wtm.vp.manager.ThemeManager;
+import com.xiaohao.wtm.vp.utils.Log;
+import com.xiaohao.wtm.vp.utils.ToastUtils;
+
+/** 设置页面，管理外观、透明悬浮窗辅助和卸载前提示 */
+public class SettingsActivity extends BaseActivity {
+    private static final int REQUEST_OVERLAY_PERMISSION = 2101;
+
+    private ActivitySettingsBinding binding;
+    private AppStateStore state;
+    private boolean waitingForOverlayPermission;
+
+    @Override
+    protected int getToolbarContainerId() {
+        return R.id.settings_toolbar;
+    }
+
+    @Override
+    protected int getBottomInsetContainerId() {
+        return R.id.settings_scroll;
+    }
+
+    @Override
+    protected void onCreate(@Nullable Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        binding = ActivitySettingsBinding.inflate(getLayoutInflater());
+        setContentView(binding.getRoot());
+        state = new AppStateStore(this);
+        binding.settingsToolbar.setNavigationOnClickListener(v -> finish());
+        binding.btnSettingsLogs.setOnClickListener(v -> startActivity(new Intent(this, LogViewerActivity.class)));
+        setupAppearance();
+        setupOverlay();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        refreshOverlaySwitch();
+    }
+
+    private void setupAppearance() {
+        binding.switchDynamicColor.setChecked(state.isDynamicColorEnabled());
+        binding.switchDynamicColor.setOnCheckedChangeListener((button, checked) -> {
+            state.setDynamicColorEnabled(checked);
+            Log.i("SettingsActivity", "Material You 动态取色设置变更为：" + checked);
+            recreate();
+        });
+
+        String[] options = new String[]{
+                getString(R.string.theme_mode_system),
+                getString(R.string.theme_mode_light),
+                getString(R.string.theme_mode_dark)
+        };
+        ArrayAdapter<String> adapter = new ArrayAdapter<>(this,
+                android.R.layout.simple_list_item_1, options);
+        binding.themeModeDropdown.setAdapter(adapter);
+        binding.themeModeDropdown.setText(options[state.getThemeMode()], false);
+        binding.themeModeDropdown.setOnItemClickListener((parent, view, position, id) -> {
+            state.setThemeMode(position);
+            ThemeManager.applySavedTheme(this);
+        });
+    }
+
+    private void setupOverlay() {
+        binding.switchKeepAliveOverlay.setChecked(state.isKeepAliveOverlayEnabled());
+        binding.switchKeepAliveOverlay.setOnCheckedChangeListener((button, checked) -> {
+            if (checked && Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(this)) {
+                requestOverlayPermission();
+                return;
+            }
+            onOverlaySwitchChanged(checked);
+        });
+    }
+
+    private void requestOverlayPermission() {
+        waitingForOverlayPermission = true;
+        binding.switchKeepAliveOverlay.setOnCheckedChangeListener(null);
+        binding.switchKeepAliveOverlay.setChecked(false);
+        binding.switchKeepAliveOverlay.setOnCheckedChangeListener((button, checked) -> onOverlaySwitchChanged(checked));
+        try {
+            Intent intent = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                    Uri.parse("package:" + getPackageName()));
+            startActivityForResult(intent, REQUEST_OVERLAY_PERMISSION);
+        } catch (Exception e) {
+            waitingForOverlayPermission = false;
+            ToastUtils.show(this, getString(R.string.keep_alive_overlay_permission_required));
+            refreshOverlaySwitch();
+        }
+    }
+
+    private void onOverlaySwitchChanged(boolean enabled) {
+        state.setKeepAliveOverlayEnabled(enabled);
+        MonitorServiceManager.sync(this);
+        Log.i("SettingsActivity", "透明悬浮窗保活辅助设置变更为：" + enabled);
+    }
+
+    private void refreshOverlaySwitch() {
+        boolean granted = Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(this);
+        boolean enabled = state.isKeepAliveOverlayEnabled() && granted;
+        if (!granted && state.isKeepAliveOverlayEnabled()) {
+            state.setKeepAliveOverlayEnabled(false);
+            MonitorServiceManager.sync(this);
+        }
+        binding.switchKeepAliveOverlay.setOnCheckedChangeListener(null);
+        binding.switchKeepAliveOverlay.setChecked(enabled);
+        binding.switchKeepAliveOverlay.setOnCheckedChangeListener((button, checked) -> {
+            if (checked && Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(this)) {
+                requestOverlayPermission();
+            } else {
+                onOverlaySwitchChanged(checked);
+            }
+        });
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, @Nullable Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQUEST_OVERLAY_PERMISSION && waitingForOverlayPermission) {
+            waitingForOverlayPermission = false;
+            boolean granted = Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(this);
+            if (granted) {
+                state.setKeepAliveOverlayEnabled(true);
+                MonitorServiceManager.sync(this);
+            } else {
+                ToastUtils.show(this, getString(R.string.keep_alive_overlay_permission_required));
+            }
+            refreshOverlaySwitch();
+        }
+    }
+}
