@@ -2,7 +2,6 @@ package com.xiaohao.wtm.vp.manager;
 
 import android.app.Application;
 import android.content.Context;
-import android.content.res.Configuration;
 import android.os.Build;
 
 import androidx.appcompat.app.AppCompatDelegate;
@@ -42,11 +41,9 @@ public final class ThemeManager {
         DynamicColors.applyToActivitiesIfAvailable(application, options);
     }
 
-    /** 生成外观状态标识，用于检测其他页面修改后的主题配置 */
+    /** 生成需要手动同步的外观状态标识，深色模式由 AppCompatDelegate 自己处理 Activity 重建 */
     public static String getAppearanceStateKey(Context context) {
         AppStateStore store = new AppStateStore(context);
-        int nightMode = context.getResources().getConfiguration().uiMode
-                & Configuration.UI_MODE_NIGHT_MASK;
-        return store.getThemeMode() + ":" + store.isDynamicColorEnabled() + ":" + nightMode;
+        return Boolean.toString(store.isDynamicColorEnabled());
     }
 }

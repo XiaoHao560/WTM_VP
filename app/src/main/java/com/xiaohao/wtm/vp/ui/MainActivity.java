@@ -150,6 +150,11 @@ public class MainActivity extends BaseActivity {
     }
 
     private void setupAutomationControls() {
+        // 自动化选项只以持久化配置为准，防止 Activity 重建时恢复陈旧的开关状态
+        binding.switchAutoRestore.setSaveEnabled(false);
+        binding.switchAutoRestore.setSaveFromParentEnabled(false);
+        binding.switchAutoApply.setSaveEnabled(false);
+        binding.switchAutoApply.setSaveFromParentEnabled(false);
         updatingSwitches = true;
         binding.switchAutoRestore.setChecked(state.isAutoRestoreEnabled());
         binding.switchAutoApply.setChecked(state.isAutoApplyEnabled());

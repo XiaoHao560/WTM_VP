@@ -24,6 +24,7 @@ public class SettingsActivity extends BaseActivity {
     private ActivitySettingsBinding binding;
     private AppStateStore state;
     private boolean waitingForOverlayPermission;
+    private boolean updatingOverlaySwitch;
 
     @Override
     protected int getToolbarContainerId() {
@@ -62,6 +63,9 @@ public class SettingsActivity extends BaseActivity {
     }
 
     private void setupAppearance() {
+        // 外观开关的状态只由 SharedPreferences 管理，避免 Activity 重建时恢复旧的 View 状态
+        binding.switchDynamicColor.setSaveEnabled(false);
+        binding.switchDynamicColor.setSaveFromParentEnabled(false);
         binding.switchDynamicColor.setChecked(state.isDynamicColorEnabled());
         binding.switchDynamicColor.setOnCheckedChangeListener((button, checked) -> {
             state.setDynamicColorEnabled(checked);
@@ -89,8 +93,17 @@ public class SettingsActivity extends BaseActivity {
     }
 
     private void setupOverlay() {
-        binding.switchKeepAliveOverlay.setChecked(state.isKeepAliveOverlayEnabled());
+        // 禁止框架恢复旧的勾选状态，避免主题切换重建页面时误触发服务启动
+        binding.switchKeepAliveOverlay.setSaveEnabled(false);
+        binding.switchKeepAliveOverlay.setSaveFromParentEnabled(false);
+        refreshOverlaySwitch();
+    }
+
+    private void attachOverlaySwitchListener() {
         binding.switchKeepAliveOverlay.setOnCheckedChangeListener((button, checked) -> {
+            if (updatingOverlaySwitch) {
+                return;
+            }
             if (checked && Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(this)) {
                 requestOverlayPermission();
                 return;
@@ -101,9 +114,11 @@ public class SettingsActivity extends BaseActivity {
 
     private void requestOverlayPermission() {
         waitingForOverlayPermission = true;
+        updatingOverlaySwitch = true;
         binding.switchKeepAliveOverlay.setOnCheckedChangeListener(null);
         binding.switchKeepAliveOverlay.setChecked(false);
-        binding.switchKeepAliveOverlay.setOnCheckedChangeListener((button, checked) -> onOverlaySwitchChanged(checked));
+        updatingOverlaySwitch = false;
+        attachOverlaySwitchListener();
         try {
             Intent intent = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
                     Uri.parse("package:" + getPackageName()));
@@ -128,15 +143,11 @@ public class SettingsActivity extends BaseActivity {
             state.setKeepAliveOverlayEnabled(false);
             MonitorServiceManager.sync(this);
         }
+        updatingOverlaySwitch = true;
         binding.switchKeepAliveOverlay.setOnCheckedChangeListener(null);
         binding.switchKeepAliveOverlay.setChecked(enabled);
-        binding.switchKeepAliveOverlay.setOnCheckedChangeListener((button, checked) -> {
-            if (checked && Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(this)) {
-                requestOverlayPermission();
-            } else {
-                onOverlaySwitchChanged(checked);
-            }
-        });
+        updatingOverlaySwitch = false;
+        attachOverlaySwitchListener();
     }
 
     @Override

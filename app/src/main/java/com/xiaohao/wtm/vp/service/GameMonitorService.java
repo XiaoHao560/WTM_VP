@@ -40,7 +40,7 @@ public class GameMonitorService extends Service {
     private final AtomicBoolean checking = new AtomicBoolean(false);
     private final Runnable pollRunnable = this::pollGameState;
     private final Runnable autoApplyRunnable = this::runDelayedAutoApply;
-    private final KeepAliveOverlayWindow overlayWindow = new KeepAliveOverlayWindow(this);
+    private KeepAliveOverlayWindow overlayWindow;
 
     private AppStateStore state;
     private ShizukuManager shizuku;
@@ -53,6 +53,8 @@ public class GameMonitorService extends Service {
     @Override
     public void onCreate() {
         super.onCreate();
+        // Service 实例化时尚未绑定 Context，必须等到 onCreate 后再创建依赖 Context 的悬浮窗管理器
+        overlayWindow = new KeepAliveOverlayWindow(getApplicationContext());
         state = new AppStateStore(this);
         shizuku = ShizukuManager.getInstance(this);
         shizuku.addListener(shizukuStatusListener);
@@ -80,7 +82,10 @@ public class GameMonitorService extends Service {
         if (shizuku != null) {
             shizuku.removeListener(shizukuStatusListener);
         }
-        overlayWindow.hide();
+        if (overlayWindow != null) {
+            overlayWindow.hide();
+            overlayWindow = null;
+        }
         executor.shutdownNow();
         Log.i("GameMonitorService", "游戏监控前台服务已停止");
         super.onDestroy();
@@ -301,7 +306,10 @@ public class GameMonitorService extends Service {
         if (state.isKeepAliveOverlayEnabled()) {
             overlayWindow.show();
         } else {
+            if (overlayWindow != null) {
             overlayWindow.hide();
+            overlayWindow = null;
+        }
         }
     }
 }
