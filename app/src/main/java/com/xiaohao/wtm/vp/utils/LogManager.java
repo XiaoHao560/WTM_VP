@@ -7,8 +7,10 @@ import android.os.Looper;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
-import java.io.OutputStreamWriter;
+import java.io.RandomAccessFile;
 import java.nio.charset.StandardCharsets;
+import java.nio.channels.FileChannel;
+import java.nio.channels.FileLock;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
@@ -61,6 +63,7 @@ public final class LogManager {
 
     private final File logDirectory;
     private final File logFile;
+    private final File logLockFile;
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final CopyOnWriteArrayList<LogEntry> memoryCache = new CopyOnWriteArrayList<>();
@@ -81,6 +84,7 @@ public final class LogManager {
         }
         logDirectory = directory;
         logFile = new File(logDirectory, "WTM_VP.log");
+        logLockFile = new File(logDirectory, "WTM_VP.log.lock");
     }
 
     public static LogManager getInstance(Context context) {
@@ -108,13 +112,15 @@ public final class LogManager {
             memoryCache.remove(0);
         }
 
-        final String output = entry.getFormattedMessage() + '\n';
+        final byte[] output = (entry.getFormattedMessage() + '\n').getBytes(StandardCharsets.UTF_8);
         executor.execute(() -> {
             synchronized (fileLock) {
-                try (OutputStreamWriter writer = new OutputStreamWriter(
-                        new FileOutputStream(logFile, true), StandardCharsets.UTF_8)) {
-                    writer.write(output);
-                    writer.flush();
+                try (RandomAccessFile lockHandle = new RandomAccessFile(logLockFile, "rw");
+                     FileChannel channel = lockHandle.getChannel();
+                     FileLock ignored = channel.lock();
+                     FileOutputStream stream = new FileOutputStream(logFile, true)) {
+                    stream.write(output);
+                    stream.flush();
                 } catch (IOException e) {
                     android.util.Log.e("WTM_VP", "写入日志文件失败", e);
                 }
@@ -186,8 +192,14 @@ public final class LogManager {
         });
         executor.execute(() -> {
             synchronized (fileLock) {
-                if (logFile.exists() && !logFile.delete()) {
-                    android.util.Log.w("WTM_VP", "清理日志文件失败");
+                try (RandomAccessFile lockHandle = new RandomAccessFile(logLockFile, "rw");
+                     FileChannel channel = lockHandle.getChannel();
+                     FileLock ignored = channel.lock()) {
+                    if (logFile.exists() && !logFile.delete()) {
+                        android.util.Log.w("WTM_VP", "清理日志文件失败");
+                    }
+                } catch (IOException e) {
+                    android.util.Log.e("WTM_VP", "清理日志文件失败", e);
                 }
             }
         });

@@ -3,12 +3,16 @@ package com.xiaohao.wtm.vp.manager;
 import android.content.Context;
 import android.os.RemoteException;
 
+import com.xiaohao.wtm.vp.R;
 import com.xiaohao.wtm.vp.shizuku.IUserService;
 import com.xiaohao.wtm.vp.utils.Log;
 import com.xiaohao.wtm.vp.utils.LogManager;
 
 import java.io.File;
 import java.io.IOException;
+import java.io.FileOutputStream;
+import java.nio.channels.FileChannel;
+import java.nio.channels.FileLock;
 
 /** 协调语音包切换、备份恢复与应用状态持久化 */
 public final class VoicePackController {
@@ -28,6 +32,12 @@ public final class VoicePackController {
     }
 
     public static synchronized void apply(Context context, VoicePackManager.VoicePack pack) throws Exception {
+        try (OperationFileLock ignored = acquireOperationFileLock(context)) {
+            applyLocked(context, pack);
+        }
+    }
+
+    private static void applyLocked(Context context, VoicePackManager.VoicePack pack) throws Exception {
         if (pack == null) {
             throw new IOException("请先选择语音包");
         }
@@ -39,6 +49,9 @@ public final class VoicePackController {
         IUserService service = shizuku.getUserService();
         Log.i("VoicePackController", "已取得 Shizuku UserService Binder");
         AppStateStore state = new AppStateStore(context);
+        if (!pack.id.equals(state.getSelectedPackId())) {
+            throw new IOException(context.getString(R.string.voice_pack_selection_changed));
+        }
         VoicePackManager packs = new VoicePackManager(context);
         File sourceDirectory = packs.getPackDirectory(pack.id);
         File backupDirectory = packs.getBackupDirectory();
@@ -117,6 +130,23 @@ public final class VoicePackController {
     }
 
     public static synchronized void restore(Context context) throws Exception {
+        try (OperationFileLock ignored = acquireOperationFileLock(context)) {
+            restoreLocked(context);
+        }
+    }
+
+    public static synchronized boolean restoreIfGameStopped(Context context) throws Exception {
+        try (OperationFileLock ignored = acquireOperationFileLock(context)) {
+            if (isGameRunning(context)) {
+                Log.i("VoicePackController", "取得文件操作锁后发现游戏仍在运行，取消自动恢复");
+                return false;
+            }
+            restoreLocked(context);
+            return true;
+        }
+    }
+
+    private static void restoreLocked(Context context) throws Exception {
         ShizukuManager shizuku = ShizukuManager.getInstance(context);
         shizuku.refresh();
         IUserService service = shizuku.getUserService();
@@ -139,6 +169,54 @@ public final class VoicePackController {
         }
         state.markRestored();
         Log.i("VoicePackController", "已恢复默认语音包");
+    }
+
+    /** 主进程与监控进程使用同一个文件锁，避免同时覆盖或恢复游戏资源 */
+    private static OperationFileLock acquireOperationFileLock(Context context) throws IOException {
+        File lockFile = new File(context.getFilesDir(), "voice_pack_operation.lock");
+        FileOutputStream output;
+        try {
+            output = new FileOutputStream(lockFile, true);
+        } catch (IOException error) {
+            throw new IOException(context.getString(R.string.voice_pack_operation_lock_failed), error);
+        }
+        try {
+            FileChannel channel = output.getChannel();
+            Log.i("VoicePackController", "等待跨进程语音包文件操作锁");
+            FileLock lock = channel.lock();
+            Log.i("VoicePackController", "已取得跨进程语音包文件操作锁");
+            return new OperationFileLock(output, lock);
+        } catch (Exception error) {
+            try {
+                output.close();
+            } catch (IOException closeError) {
+                error.addSuppressed(closeError);
+            }
+            if (error instanceof IOException) {
+                throw (IOException) error;
+            }
+            throw new IOException(context.getString(R.string.voice_pack_operation_lock_failed), error);
+        }
+    }
+
+    /** 持有锁文件描述符直到文件操作完成，防止锁提前释放 */
+    private static final class OperationFileLock implements AutoCloseable {
+        private final FileOutputStream output;
+        private final FileLock lock;
+
+        OperationFileLock(FileOutputStream output, FileLock lock) {
+            this.output = output;
+            this.lock = lock;
+        }
+
+        @Override
+        public void close() throws IOException {
+            try {
+                lock.release();
+            } finally {
+                output.close();
+            }
+        }
     }
 
     private static boolean recoverOperationWithoutManifest(AppStateStore state, File backupDirectory,

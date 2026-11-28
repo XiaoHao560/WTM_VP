@@ -81,7 +81,10 @@ public final class CrashHandler implements Thread.UncaughtExceptionHandler,
             ApplicationExitInfo latest = null;
             if (exitInfos != null) {
                 for (ApplicationExitInfo info : exitInfos) {
-                    if (info != null && application.getPackageName().equals(info.getProcessName())
+                    String processName = info == null ? null : info.getProcessName();
+                    boolean appProcess = application.getPackageName().equals(processName)
+                            || (application.getPackageName() + ":monitor").equals(processName);
+                    if (info != null && appProcess
                             && (latest == null || info.getTimestamp() > latest.getTimestamp())) {
                         latest = info;
                     }
@@ -231,10 +234,12 @@ public final class CrashHandler implements Thread.UncaughtExceptionHandler,
         String report = buildCrashReport(thread, error);
         saveCrashReport(report);
         Log.e(TAG, "应用发生未捕获异常，崩溃报告已保存", error);
-        try {
-            LogcatRecorder.getInstance().crashFlush();
-        } catch (Throwable flushError) {
-            Log.e(TAG, "刷新 Logcat 日志失败", flushError);
+        if (isMainApplicationProcess()) {
+            try {
+                LogcatRecorder.getInstance().crashFlush();
+            } catch (Throwable flushError) {
+                Log.e(TAG, "刷新 Logcat 日志失败", flushError);
+            }
         }
         try {
             // Logcat 刷新过程可能产生新的应用日志，因此最后再等待应用日志队列写入完成
@@ -244,7 +249,7 @@ public final class CrashHandler implements Thread.UncaughtExceptionHandler,
         }
 
         Context appContext = context;
-        if (appContext != null && !isCrashScreenFailure(error)) {
+        if (appContext != null && isMainApplicationProcess() && !isCrashScreenFailure(error)) {
             try {
                 Intent intent = new Intent(appContext, CrashActivity.class);
                 intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK
@@ -384,6 +389,30 @@ public final class CrashHandler implements Thread.UncaughtExceptionHandler,
         } catch (Exception ignored) {
             return "Unknown";
         }
+    }
+
+
+    /** 仅主界面进程在崩溃后打开报告页面，后台监控进程只保存报告并退出 */
+    private boolean isMainApplicationProcess() {
+        Context appContext = context;
+        if (appContext == null) {
+            return false;
+        }
+        String processName;
+        if (Build.VERSION.SDK_INT >= 28) {
+            processName = Application.getProcessName();
+        } else {
+            try (java.io.FileInputStream input = new java.io.FileInputStream("/proc/self/cmdline")) {
+                byte[] buffer = new byte[256];
+                int length = input.read(buffer);
+                processName = length > 0
+                        ? new String(buffer, 0, length, StandardCharsets.UTF_8).replace("\u0000", "")
+                        : "";
+            } catch (Exception ignored) {
+                processName = "";
+            }
+        }
+        return appContext.getPackageName().equals(processName);
     }
 
     private boolean isCrashScreenFailure(Throwable error) {

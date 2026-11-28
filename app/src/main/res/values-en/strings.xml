@@ -58,6 +58,8 @@
     <string name="voice_pack_import_failed_generic">Voice pack import failed. Check the runtime log for details</string>
     <string name="voice_pack_delete_failed">Unable to delete the voice pack. Check the runtime log for details</string>
     <string name="voice_pack_operation_failed_generic">Operation failed. Check the runtime log for details</string>
+    <string name="voice_pack_operation_lock_failed">Unable to safely lock the voice pack operation. Please try again</string>
+    <string name="voice_pack_selection_changed">The selected voice pack has changed. Apply it again</string>
     <string name="logs_export_failed">Unable to export the log. Check the destination and file permissions</string>
     <string name="auto_apply_delay_title">Startup delay</string>
     <string name="auto_apply_delay_unit">seconds</string>
@@ -92,6 +94,7 @@
     <string name="monitor_notification_channel">Game monitoring</string>
     <string name="monitor_notification_channel_description">Monitors War Thunder Mobile and performs voice pack automation</string>
     <string name="monitor_notification_title">WTM_VP is running in the background</string>
+    <string name="monitor_starting">Starting game monitoring</string>
     <string name="monitor_waiting_shizuku">Waiting for Shizuku. Automation is temporarily unavailable</string>
     <string name="monitor_running">Monitoring War Thunder Mobile</string>
     <string name="monitor_applied">Monitoring game. Applied pack: %1$s</string>

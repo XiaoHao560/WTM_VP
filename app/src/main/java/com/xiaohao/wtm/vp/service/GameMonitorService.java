@@ -14,6 +14,7 @@ import android.os.Looper;
 
 import androidx.annotation.Nullable;
 import androidx.core.app.NotificationCompat;
+import androidx.core.app.NotificationManagerCompat;
 
 import com.xiaohao.wtm.vp.R;
 import com.xiaohao.wtm.vp.manager.AppStateStore;
@@ -41,6 +42,8 @@ public class GameMonitorService extends Service {
     private final Runnable pollRunnable = this::pollGameState;
     private final Runnable autoApplyRunnable = this::runDelayedAutoApply;
     private KeepAliveOverlayWindow overlayWindow;
+    private boolean foregroundStarted;
+    private boolean notificationPermissionWarningLogged;
 
     private AppStateStore state;
     private ShizukuManager shizuku;
@@ -48,24 +51,51 @@ public class GameMonitorService extends Service {
     private long pendingExitSince;
     private volatile boolean operationRunning;
 
-    private final Runnable shizukuStatusListener = this::updateNotification;
+    private final Runnable shizukuStatusListener = () -> {
+        if (state != null && shizuku != null) {
+            updateNotification();
+        }
+    };
 
     @Override
     public void onCreate() {
         super.onCreate();
-        // Service 实例化时尚未绑定 Context，必须等到 onCreate 后再创建依赖 Context 的悬浮窗管理器
-        overlayWindow = new KeepAliveOverlayWindow(getApplicationContext());
+        createNotificationChannel();
+        // 先立即提升为前台服务，避免初始化 Shizuku 或数据库时超过系统要求的启动时限
+        foregroundStarted = startMonitorForeground(buildInitialNotification());
+        if (!foregroundStarted) {
+            stopSelf();
+            return;
+        }
+
         state = new AppStateStore(this);
+        if (!state.needsMonitorService()) {
+            Log.i("GameMonitorService", "服务恢复时检测到已不需要后台监控，停止空闲服务");
+            stopSelf();
+            return;
+        }
+
+        // 悬浮窗仅作为辅助能力，服务主体运行在独立进程中
+        overlayWindow = new KeepAliveOverlayWindow(getApplicationContext());
         shizuku = ShizukuManager.getInstance(this);
         shizuku.addListener(shizukuStatusListener);
-        createNotificationChannel();
-        startMonitorForeground();
-        Log.i("GameMonitorService", "游戏监控前台服务已启动");
+        updateNotification();
+        Log.i("GameMonitorService", "独立进程中的游戏监控前台服务已启动");
         handler.post(pollRunnable);
     }
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
+        if (!foregroundStarted) {
+            Log.w("GameMonitorService", "前台服务通知尚未成功创建，停止本次服务启动");
+            stopSelf(startId);
+            return START_NOT_STICKY;
+        }
+        if (state != null && !state.needsMonitorService()) {
+            Log.i("GameMonitorService", "收到启动请求，但当前设置不再需要后台监控");
+            stopSelf(startId);
+            return START_NOT_STICKY;
+        }
         updateNotification();
         return START_STICKY;
     }
@@ -73,7 +103,7 @@ public class GameMonitorService extends Service {
     @Override
     public void onTaskRemoved(Intent rootIntent) {
         super.onTaskRemoved(rootIntent);
-        Log.w("GameMonitorService", "应用任务从最近任务列表移除，监控服务继续运行");
+        Log.i("GameMonitorService", "应用任务已从最近任务列表移除，独立进程中的前台监控服务保持运行");
     }
 
     @Override
@@ -97,13 +127,35 @@ public class GameMonitorService extends Service {
         return null;
     }
 
-    private void startMonitorForeground() {
-        Notification notification = buildNotification();
-        if (Build.VERSION.SDK_INT >= 34) {
-            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
-        } else {
-            startForeground(NOTIFICATION_ID, notification);
+    private boolean startMonitorForeground(Notification notification) {
+        try {
+            if (Build.VERSION.SDK_INT >= 34) {
+                startForeground(NOTIFICATION_ID, notification,
+                        ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
+            } else {
+                startForeground(NOTIFICATION_ID, notification);
+            }
+            return true;
+        } catch (RuntimeException e) {
+            Log.e("GameMonitorService", "注册监控前台服务失败", e);
+            return false;
         }
+    }
+
+    private Notification buildInitialNotification() {
+        Intent openIntent = new Intent(this, MainActivity.class);
+        PendingIntent pendingIntent = PendingIntent.getActivity(this, 0, openIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        return new NotificationCompat.Builder(this, CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_notification)
+                .setContentTitle(getString(R.string.monitor_notification_title))
+                .setContentText(getString(R.string.monitor_starting))
+                .setContentIntent(pendingIntent)
+                .setOngoing(true)
+                .setOnlyAlertOnce(true)
+                .setCategory(NotificationCompat.CATEGORY_SERVICE)
+                .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+                .build();
     }
 
     private void createNotificationChannel() {
@@ -137,10 +189,19 @@ public class GameMonitorService extends Service {
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
                 .setCategory(NotificationCompat.CATEGORY_SERVICE)
+                .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
                 .build();
     }
 
     private void updateNotification() {
+        if (!foregroundStarted) {
+            return;
+        }
+        if (Build.VERSION.SDK_INT >= 33 && !NotificationManagerCompat.from(this).areNotificationsEnabled()
+                && !notificationPermissionWarningLogged) {
+            notificationPermissionWarningLogged = true;
+            Log.w("GameMonitorService", "通知权限未授予，前台服务仍会运行，但通知可能不会显示在通知抽屉");
+        }
         NotificationManager manager = getSystemService(NotificationManager.class);
         if (manager != null) {
             manager.notify(NOTIFICATION_ID, buildNotification());
@@ -152,29 +213,34 @@ public class GameMonitorService extends Service {
             handler.postDelayed(pollRunnable, POLL_INTERVAL_MS);
             return;
         }
-        executor.execute(() -> {
-            try {
-                if (!shizuku.isConnected()) {
-                    shizuku.refresh();
+        try {
+            executor.execute(() -> {
+                try {
+                    if (!shizuku.isConnected()) {
+                        shizuku.refresh();
+                        pendingExitSince = 0;
+                        return;
+                    }
+                    boolean running = VoicePackController.isGameRunning(this);
+                    handleGameState(running);
+                } catch (Exception e) {
+                    Log.w("GameMonitorService", "检查战争雷霆进程失败", e);
                     pendingExitSince = 0;
-                    return;
+                } finally {
+                    checking.set(false);
+                    handler.post(this::updateOverlay);
+                    if (!state.needsMonitorService()) {
+                        stopSelf();
+                    } else {
+                        updateNotification();
+                        handler.postDelayed(pollRunnable, POLL_INTERVAL_MS);
+                    }
                 }
-                boolean running = VoicePackController.isGameRunning(this);
-                handleGameState(running);
-            } catch (Exception e) {
-                Log.w("GameMonitorService", "检查战争雷霆进程失败", e);
-                pendingExitSince = 0;
-            } finally {
-                checking.set(false);
-                handler.post(this::updateOverlay);
-                if (!state.needsMonitorService()) {
-                    stopSelf();
-                } else {
-                    updateNotification();
-                    handler.postDelayed(pollRunnable, POLL_INTERVAL_MS);
-                }
-            }
-        });
+            });
+        } catch (java.util.concurrent.RejectedExecutionException e) {
+            checking.set(false);
+            Log.w("GameMonitorService", "监控线程已关闭，忽略本次轮询请求");
+        }
     }
 
     private void handleGameState(boolean running) {
@@ -281,8 +347,8 @@ public class GameMonitorService extends Service {
                 if (!shizuku.isConnected() || VoicePackController.isGameRunning(this)) {
                     return;
                 }
-                Log.i("GameMonitorService", "游戏退出确认完成，开始自动恢复默认语音包");
-                VoicePackController.restore(this);
+                Log.i("GameMonitorService", "游戏退出确认完成，准备在跨进程锁内复核游戏状态并恢复默认语音包");
+                VoicePackController.restoreIfGameStopped(this);
             } catch (Exception e) {
                 Log.e("GameMonitorService", "退出游戏后自动恢复失败，备份状态继续保留", e);
             } finally {

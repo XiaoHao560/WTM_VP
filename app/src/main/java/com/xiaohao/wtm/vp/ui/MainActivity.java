@@ -105,8 +105,9 @@ public class MainActivity extends BaseActivity {
     protected void onResume() {
         super.onResume();
         shizukuManager.addListener(shizukuListener);
-        shizukuManager.refresh();
+        // 优先提交前台服务启动请求，避免 Shizuku 状态刷新影响通知恢复时机
         MonitorServiceManager.sync(this);
+        shizukuManager.refresh();
         refreshShizukuState();
         refreshGameState();
         handler.removeCallbacks(gameRefreshRunnable);

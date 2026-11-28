@@ -28,17 +28,18 @@ import java.util.zip.ZipFile;
 /** 负责语音包 ZIP 导入、目录管理和语音包信息持久化 */
 public class VoicePackManager {
     private static final String TAG = "VoicePackManager";
-    private static final String PREFS = "wtm_vp_voicepacks";
-    private static final String KEY_PACKS = "packs_json";
+    private static final String KEY_PACKS = "voicepacks.packs_json";
     private static final long MAX_ARCHIVE_SIZE = 1024L * 1024L * 1024L;
     private static final long MAX_ENTRY_SIZE = 512L * 1024L * 1024L;
     private static final long MAX_TOTAL_SIZE = 2L * 1024L * 1024L * 1024L;
     private static final int MAX_ENTRY_COUNT = 10000;
 
     private final Context context;
+    private final AppDataStore storage;
 
     public VoicePackManager(Context context) {
         this.context = context.getApplicationContext();
+        storage = new AppDataStore(this.context);
     }
 
     /** 语音包元信息 */
@@ -237,7 +238,7 @@ public class VoicePackManager {
 
     public List<VoicePack> getVoicePacks() {
         List<VoicePack> result = new ArrayList<>();
-        String json = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_PACKS, "[]");
+        String json = storage.getString(KEY_PACKS, "[]");
         try {
             JSONArray array = new JSONArray(json);
             for (int i = 0; i < array.length(); i++) {
@@ -284,8 +285,7 @@ public class VoicePackManager {
             }
             array.put(item);
         }
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-                .putString(KEY_PACKS, array.toString()).apply();
+        storage.putString(KEY_PACKS, array.toString());
     }
 
     private String queryDisplayName(Uri uri) {

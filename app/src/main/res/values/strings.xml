@@ -58,6 +58,8 @@
     <string name="voice_pack_import_failed_generic">语音包导入失败，详细原因请查看运行日志</string>
     <string name="voice_pack_delete_failed">删除语音包失败，详细原因请查看运行日志</string>
     <string name="voice_pack_operation_failed_generic">操作失败，详细原因请查看运行日志</string>
+    <string name="voice_pack_operation_lock_failed">无法安全锁定语音包文件操作，请重试</string>
+    <string name="voice_pack_selection_changed">当前选中的语音包已发生变化，请重新应用</string>
     <string name="logs_export_failed">导出日志失败，请检查存储位置和文件权限</string>
     <string name="auto_apply_delay_title">启动后等待时间</string>
     <string name="auto_apply_delay_unit">秒</string>
@@ -92,6 +94,7 @@
     <string name="monitor_notification_channel">游戏状态监控</string>
     <string name="monitor_notification_channel_description">用于监控战争雷霆进程并执行语音包自动化</string>
     <string name="monitor_notification_title">WTM_VP 正在后台运行</string>
+    <string name="monitor_starting">正在启动游戏监控</string>
     <string name="monitor_waiting_shizuku">等待 Shizuku 连接，自动化任务暂不可用</string>
     <string name="monitor_running">正在监控战争雷霆</string>
     <string name="monitor_applied">正在监控游戏，已应用语音包：%1$s</string>

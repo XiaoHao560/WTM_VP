@@ -17,16 +17,26 @@ public class WtmVpApplication extends Application {
     public void onCreate() {
         super.onCreate();
         String processName = getCurrentProcessName();
+        if (processName.equals(getPackageName() + ":crash")) {
+            // 崩溃页面进程需要读取主进程日志并应用相同主题
+            LogManager.getInstance(this);
+            CrashHandler.getInstance().init(this);
+            LogcatRecorder.getInstance().init(this);
+            ThemeManager.applySavedTheme(this);
+            ThemeManager.applyDynamicColorsToActivities(this);
+            Log.i("WtmVpApplication", "崩溃信息进程初始化完成，独立崩溃捕获与 Logcat 采集已启动");
+            return;
+        }
+
+        if (processName.equals(getPackageName() + ":monitor")) {
+            // 监控进程独立初始化应用日志和崩溃捕获，不重复启动 Logcat 采集器
+            LogManager.getInstance(this);
+            CrashHandler.getInstance().init(this);
+            Log.i("WtmVpApplication", "后台监控进程初始化完成");
+            return;
+        }
+
         if (!getPackageName().equals(processName)) {
-            if (processName.equals(getPackageName() + ":crash")) {
-                // 崩溃页面运行在独立进程，仍需初始化同一目录下的日志管理器以便读取主进程报告
-                LogManager.getInstance(this);
-                CrashHandler.getInstance().init(this);
-                LogcatRecorder.getInstance().init(this);
-                ThemeManager.applySavedTheme(this);
-                ThemeManager.applyDynamicColorsToActivities(this);
-                Log.i("WtmVpApplication", "崩溃信息进程初始化完成，独立崩溃捕获与 Logcat 采集已启动");
-            }
             return;
         }
 
@@ -39,7 +49,7 @@ public class WtmVpApplication extends Application {
         Log.i("WtmVpApplication", "应用初始化完成，Logcat 采集与历史进程退出诊断已启动");
     }
 
-    /** 获取当前进程名称，避免在 CrashActivity 和 Shizuku 特权进程重复初始化应用组件 */
+    /** 获取当前进程名称，区分主界面、后台监控和崩溃信息进程 */
     private String getCurrentProcessName() {
         if (Build.VERSION.SDK_INT >= 28) {
             return Application.getProcessName();
