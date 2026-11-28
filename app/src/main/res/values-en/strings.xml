@@ -66,6 +66,10 @@
     <string name="auto_apply_delay_hint">Start the game several times, record each startup time, and use the longest one</string>
     <string name="auto_apply_delay_invalid">Enter a value between 1 and 3600 seconds</string>
     <string name="settings_title">Settings</string>
+    <string name="language_title">App language</string>
+    <string name="language_system">Follow system</string>
+    <string name="language_chinese">简体中文</string>
+    <string name="language_english">English</string>
     <string name="appearance_card_title">Appearance</string>
     <string name="dynamic_color_title">Material You dynamic color</string>
     <string name="dynamic_color_summary">Follow system wallpaper colors on Android 12 and later</string>

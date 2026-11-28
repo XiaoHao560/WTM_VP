@@ -66,6 +66,10 @@
     <string name="auto_apply_delay_hint">建议多启动几次游戏，并记录自己的启动时间，取最长的那次启动时间</string>
     <string name="auto_apply_delay_invalid">请输入 1 到 3600 之间的秒数</string>
     <string name="settings_title">设置</string>
+    <string name="language_title">应用语言</string>
+    <string name="language_system">跟随系统</string>
+    <string name="language_chinese">简体中文</string>
+    <string name="language_english">English</string>
     <string name="appearance_card_title">外观</string>
     <string name="dynamic_color_title">Material You 动态取色</string>
     <string name="dynamic_color_summary">在 Android 12 及以上版本中跟随系统壁纸颜色</string>

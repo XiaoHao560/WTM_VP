@@ -7,6 +7,8 @@ import android.os.Bundle;
 import android.provider.Settings;
 
 import androidx.annotation.Nullable;
+import androidx.appcompat.app.AppCompatDelegate;
+import androidx.core.os.LocaleListCompat;
 
 import com.xiaohao.wtm.vp.R;
 import com.xiaohao.wtm.vp.databinding.ActivitySettingsBinding;
@@ -41,10 +43,12 @@ public class SettingsActivity extends BaseActivity {
         super.onCreate(savedInstanceState);
         binding = ActivitySettingsBinding.inflate(getLayoutInflater());
         setContentView(binding.getRoot());
+        binding.settingsToolbar.setTitle(R.string.settings_title);
         state = new AppStateStore(this);
         binding.settingsToolbar.setNavigationOnClickListener(v -> finish());
         binding.btnSettingsLogs.setOnClickListener(v -> startActivity(new Intent(this, LogViewerActivity.class)));
         setupAppearance();
+        setupLanguage();
         setupOverlay();
     }
 
@@ -60,6 +64,7 @@ public class SettingsActivity extends BaseActivity {
         super.onPostResume();
         if (binding != null && state != null) {
             refreshThemeModeDropdown();
+            refreshLanguageDropdown();
         }
     }
 
@@ -90,6 +95,30 @@ public class SettingsActivity extends BaseActivity {
         };
         int selectedIndex = Math.max(0, Math.min(options.length - 1, state.getThemeMode()));
         DropdownMenuHelper.setItems(this, binding.themeModeDropdown,
+                options, options[selectedIndex]);
+    }
+
+
+    /** 配置应用语言，空语言标签表示跟随系统 */
+    private void setupLanguage() {
+        refreshLanguageDropdown();
+        binding.languageDropdown.setOnItemClickListener((parent, view, position, id) -> {
+            state.setAppLanguage(position);
+            String[] languageTags = new String[]{"", "zh-CN", "en"};
+            AppCompatDelegate.setApplicationLocales(
+                    LocaleListCompat.forLanguageTags(languageTags[position]));
+        });
+    }
+
+    /** 根据持久化语言设置刷新下拉选项 */
+    private void refreshLanguageDropdown() {
+        String[] options = new String[]{
+                getString(R.string.language_system),
+                getString(R.string.language_chinese),
+                getString(R.string.language_english)
+        };
+        int selectedIndex = Math.max(0, Math.min(options.length - 1, state.getAppLanguage()));
+        DropdownMenuHelper.setItems(this, binding.languageDropdown,
                 options, options[selectedIndex]);
     }
 

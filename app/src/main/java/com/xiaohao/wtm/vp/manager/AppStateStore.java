@@ -21,6 +21,7 @@ public final class AppStateStore {
     private static final String KEY_OVERLAY = KEY_PREFIX + "keep_alive_overlay";
     private static final String KEY_DYNAMIC_COLOR = KEY_PREFIX + "dynamic_color";
     private static final String KEY_THEME_MODE = KEY_PREFIX + "theme_mode";
+    private static final String KEY_APP_LANGUAGE = KEY_PREFIX + "app_language";
 
     private final AppDataStore storage;
 
@@ -127,6 +128,15 @@ public final class AppStateStore {
 
     public void setThemeMode(int mode) {
         storage.putInt(KEY_THEME_MODE, Math.max(0, Math.min(2, mode)));
+    }
+
+    /** 0 跟随系统，1 简体中文，2 英语 */
+    public int getAppLanguage() {
+        return storage.getInt(KEY_APP_LANGUAGE, 0);
+    }
+
+    public void setAppLanguage(int language) {
+        storage.putInt(KEY_APP_LANGUAGE, Math.max(0, Math.min(2, language)));
     }
 
     public boolean needsMonitorService() {

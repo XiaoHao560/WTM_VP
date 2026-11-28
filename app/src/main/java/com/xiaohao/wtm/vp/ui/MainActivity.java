@@ -140,12 +140,20 @@ public class MainActivity extends BaseActivity {
     }
 
     private void setupToolbarAndActions() {
+        // 在视图初始化后显式设置标题，确保首页 Toolbar 始终显示应用名称
+        binding.mainToolbar.setTitle(R.string.home_title);
         binding.mainToolbar.setSubtitle(null);
         binding.btnImportPack.setOnClickListener(v -> openZipPicker());
         binding.btnDeletePack.setOnClickListener(v -> confirmDeleteSelectedPack());
         binding.btnApplyPack.setOnClickListener(v -> applySelectedPack());
         binding.btnRestorePack.setOnClickListener(v -> confirmRestore());
-        binding.btnSettings.setOnClickListener(v -> startActivity(new Intent(this, SettingsActivity.class)));
+        binding.mainToolbar.setOnMenuItemClickListener(item -> {
+            if (item.getItemId() == R.id.action_settings) {
+                startActivity(new Intent(this, SettingsActivity.class));
+                return true;
+            }
+            return false;
+        });
         binding.btnLogs.setOnClickListener(v -> startActivity(new Intent(this, LogViewerActivity.class)));
         binding.btnShizukuAction.setOnClickListener(v -> handleShizukuAction());
     }
