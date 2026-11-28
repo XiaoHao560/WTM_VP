@@ -303,13 +303,24 @@ public class GameMonitorService extends Service {
     }
 
     private void updateOverlay() {
-        if (state.isKeepAliveOverlayEnabled()) {
-            overlayWindow.show();
-        } else {
+        if (state == null) {
+            Log.w("GameMonitorService", "监控服务状态尚未初始化，跳过悬浮窗更新");
+            return;
+        }
+
+        if (!state.isKeepAliveOverlayEnabled()) {
+            // 隐藏悬浮窗时保留管理器实例，服务可能因其他自动化设置继续运行
             if (overlayWindow != null) {
-            overlayWindow.hide();
-            overlayWindow = null;
+                overlayWindow.hide();
+            }
+            return;
         }
+
+        // 防止服务运行期间先关闭再开启悬浮窗时，管理器被意外置空
+        if (overlayWindow == null) {
+            overlayWindow = new KeepAliveOverlayWindow(getApplicationContext());
+            Log.w("GameMonitorService", "悬浮窗管理器未初始化，已重新创建");
         }
+        overlayWindow.show();
     }
 }
