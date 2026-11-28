@@ -3,6 +3,7 @@ package com.xiaohao.wtm.vp.utils;
 import android.app.Activity;
 import android.app.Application;
 import android.content.Context;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.Process;
@@ -20,7 +21,7 @@ import java.util.Date;
 import java.util.Locale;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-/** 记录当前应用进程可读取的 Android Logcat，并在崩溃时强制同步落盘 */
+/** 记录应用进程可读取的 Android Logcat，并在崩溃时强制同步落盘 */
 public final class LogcatRecorder implements Application.ActivityLifecycleCallbacks {
     private static final String TAG = "LogcatRecorder";
     private static final long MAX_FILE_SIZE = 5L * 1024L * 1024L;
@@ -104,8 +105,10 @@ public final class LogcatRecorder implements Application.ActivityLifecycleCallba
         return directory;
     }
 
-    private void startRecording() {
-        if (context == null || !running.compareAndSet(false, true)) {
+    private synchronized void startRecording() {
+        Thread previousThread = readerThread;
+        if (context == null || (previousThread != null && previousThread.isAlive())
+                || !running.compareAndSet(false, true)) {
             return;
         }
         crashing = false;
@@ -128,10 +131,13 @@ public final class LogcatRecorder implements Application.ActivityLifecycleCallba
                 flushLocked(false);
             }
 
-            // 只采集当前应用 PID，避免尝试读取 Android 限制访问的其他应用日志
+            // 新版 Android 按应用 UID 过滤，可同时采集主进程、监控进程和崩溃进程
+            String processFilter = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+                    ? "--uid=" + Process.myUid()
+                    : "--pid=" + Process.myPid();
             String[] command = new String[]{
                     "logcat", "-b", "main", "-b", "system", "-b", "crash",
-                    "-v", "threadtime", "--pid=" + Process.myPid()
+                    "-v", "threadtime", processFilter
             };
             logcatProcess = new ProcessBuilder(command).redirectErrorStream(true).start();
             reader = new BufferedReader(new InputStreamReader(
@@ -148,7 +154,8 @@ public final class LogcatRecorder implements Application.ActivityLifecycleCallba
             }
         } catch (Throwable error) {
             available = false;
-            if (!crashing) {
+            // 清理日志或主动停止采集时会关闭读取流，此时的读取中断属于预期行为
+            if (running.get() && !crashing) {
                 Log.e(TAG, "Logcat 采集失败，应用文件日志仍可使用", error);
             }
         } finally {
@@ -280,10 +287,13 @@ public final class LogcatRecorder implements Application.ActivityLifecycleCallba
         available = false;
     }
 
-    /** 清理日志时暂时停止采集，避免删除仍被打开的文件 */
-    public void clear() {
+    /** 清理日志时先完整停止采集线程，避免旧线程关闭新一轮采集的文件流 */
+    public synchronized void clear() {
         boolean restart = context != null;
-        stopRecording();
+        if (!stopRecordingInternal()) {
+            Log.w(TAG, "Logcat 采集线程尚未退出，已取消本次日志清理以避免文件竞争");
+            return;
+        }
         File current = getLogFile();
         File old = new File(current.getParentFile(), "logcat_old.log");
         deleteFile(current);
@@ -293,26 +303,54 @@ public final class LogcatRecorder implements Application.ActivityLifecycleCallba
         }
     }
 
-    public void stopRecording() {
+    public synchronized void stopRecording() {
+        stopRecordingInternal();
+    }
+
+    /** 先让 logcat 自行退出，必要时再关闭读取流，并等待读取线程完全结束 */
+    private boolean stopRecordingInternal() {
         running.set(false);
         mainHandler.removeCallbacks(periodicFlush);
         java.lang.Process process = logcatProcess;
         if (process != null) {
             process.destroy();
         }
+
         Thread thread = readerThread;
         if (thread != null && thread != Thread.currentThread()) {
-            try {
-                thread.join(1500L);
-            } catch (InterruptedException error) {
-                Thread.currentThread().interrupt();
+            joinThread(thread, 500L);
+            if (thread.isAlive()) {
+                BufferedReader activeReader = reader;
+                if (activeReader != null) {
+                    try {
+                        activeReader.close();
+                    } catch (IOException ignored) {
+                    }
+                }
+                joinThread(thread, 2000L);
+            }
+            if (thread.isAlive()) {
+                available = false;
+                Log.w(TAG, "Logcat 采集线程未能及时退出，暂不启动新的采集线程");
+                return false;
             }
         }
+
         synchronized (fileLock) {
             flushLocked(true);
             closeResourcesLocked();
         }
+        readerThread = null;
         available = false;
+        return true;
+    }
+
+    private void joinThread(Thread thread, long timeoutMs) {
+        try {
+            thread.join(timeoutMs);
+        } catch (InterruptedException error) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     private void closeResources(boolean sync) {

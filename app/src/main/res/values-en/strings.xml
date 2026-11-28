@@ -96,6 +96,10 @@
     <string name="monitor_notification_title">WTM_VP is running in the background</string>
     <string name="monitor_starting">Starting game monitoring</string>
     <string name="monitor_waiting_shizuku">Waiting for Shizuku. Automation is temporarily unavailable</string>
+    <string name="monitor_shizuku_not_installed">Shizuku is not installed. Automation is temporarily unavailable</string>
+    <string name="monitor_shizuku_not_running">Shizuku is not running. Automation is temporarily unavailable</string>
+    <string name="monitor_shizuku_not_granted">Shizuku permission has not been granted to this app. Automation is temporarily unavailable</string>
+    <string name="monitor_shizuku_connecting">Connecting to the Shizuku privileged service</string>
     <string name="monitor_running">Monitoring War Thunder Mobile</string>
     <string name="monitor_applied">Monitoring game. Applied pack: %1$s</string>
     <string name="monitor_notification_denied">Notification permission is not granted. The foreground service notification may not be visible normally</string>

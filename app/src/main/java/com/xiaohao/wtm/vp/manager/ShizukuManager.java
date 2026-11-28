@@ -259,8 +259,28 @@ public final class ShizukuManager {
         if (status == newStatus) {
             return;
         }
+        int oldStatus = status;
         status = newStatus;
+        Log.i("ShizukuManager", "Shizuku 状态变更：" + getStatusName(oldStatus)
+                + " → " + getStatusName(newStatus));
         notifyListeners();
+    }
+
+    private String getStatusName(int value) {
+        switch (value) {
+            case STATUS_NOT_INSTALLED:
+                return "未安装";
+            case STATUS_NOT_RUNNING:
+                return "未运行";
+            case STATUS_NOT_GRANTED:
+                return "未授权";
+            case STATUS_CONNECTING:
+                return "连接中";
+            case STATUS_CONNECTED:
+                return "已连接";
+            default:
+                return "未知状态(" + value + ")";
+        }
     }
 
     private void notifyListeners() {

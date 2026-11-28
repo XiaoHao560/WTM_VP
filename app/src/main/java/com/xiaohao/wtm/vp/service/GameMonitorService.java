@@ -173,12 +173,29 @@ public class GameMonitorService extends Service {
         Intent openIntent = new Intent(this, MainActivity.class);
         PendingIntent pendingIntent = PendingIntent.getActivity(this, 0, openIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        String content = getString(R.string.monitor_waiting_shizuku);
-        if (shizuku != null && shizuku.isConnected()) {
-            if (state.isApplied()) {
-                content = getString(R.string.monitor_applied, getActivePackName());
-            } else {
-                content = getString(R.string.monitor_running);
+        String content = getString(R.string.monitor_starting);
+        if (shizuku != null) {
+            switch (shizuku.getStatus()) {
+                case ShizukuManager.STATUS_NOT_INSTALLED:
+                    content = getString(R.string.monitor_shizuku_not_installed);
+                    break;
+                case ShizukuManager.STATUS_NOT_RUNNING:
+                    content = getString(R.string.monitor_shizuku_not_running);
+                    break;
+                case ShizukuManager.STATUS_NOT_GRANTED:
+                    content = getString(R.string.monitor_shizuku_not_granted);
+                    break;
+                case ShizukuManager.STATUS_CONNECTING:
+                    content = getString(R.string.monitor_shizuku_connecting);
+                    break;
+                case ShizukuManager.STATUS_CONNECTED:
+                    content = state.isApplied()
+                            ? getString(R.string.monitor_applied, getActivePackName())
+                            : getString(R.string.monitor_running);
+                    break;
+                default:
+                    content = getString(R.string.monitor_waiting_shizuku);
+                    break;
             }
         }
         return new NotificationCompat.Builder(this, CHANNEL_ID)

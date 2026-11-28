@@ -96,6 +96,10 @@
     <string name="monitor_notification_title">WTM_VP 正在后台运行</string>
     <string name="monitor_starting">正在启动游戏监控</string>
     <string name="monitor_waiting_shizuku">等待 Shizuku 连接，自动化任务暂不可用</string>
+    <string name="monitor_shizuku_not_installed">未安装 Shizuku，自动化任务暂不可用</string>
+    <string name="monitor_shizuku_not_running">Shizuku 未运行，自动化任务暂不可用</string>
+    <string name="monitor_shizuku_not_granted">Shizuku 尚未授予本应用权限，自动化任务暂不可用</string>
+    <string name="monitor_shizuku_connecting">正在连接 Shizuku 特权服务</string>
     <string name="monitor_running">正在监控战争雷霆</string>
     <string name="monitor_applied">正在监控游戏，已应用语音包：%1$s</string>
     <string name="monitor_notification_denied">通知权限未授予，后台服务通知可能无法正常显示</string>
