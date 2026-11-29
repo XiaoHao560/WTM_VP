@@ -37,6 +37,8 @@
     <string name="voice_pack_operation_failed">上次文件操作未完成，请连接 Shizuku 后重试恢复</string>
     <string name="voice_pack_import_name_title">为语音包命名</string>
     <string name="voice_pack_import_name_hint">语音包名称</string>
+    <string name="voice_pack_import_batch_success">已成功导入 %1$d 个语音包</string>
+    <string name="voice_pack_import_batch_result">批量导入完成：成功 %1$d 个，失败 %2$d 个</string>
     <string name="voice_pack_import_success">语音包导入成功</string>
     <string name="voice_pack_import_failed">语音包导入失败：%1$s</string>
     <string name="voice_pack_delete_title">删除语音包</string>

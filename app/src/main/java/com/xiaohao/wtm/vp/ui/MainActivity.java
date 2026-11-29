@@ -1,6 +1,7 @@
 package com.xiaohao.wtm.vp.ui;
 
 import android.Manifest;
+import android.content.ClipData;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.net.Uri;
@@ -243,6 +244,7 @@ public class MainActivity extends BaseActivity {
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         intent.addCategory(Intent.CATEGORY_OPENABLE);
         intent.setType("*/*");
+        intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
         intent.putExtra(Intent.EXTRA_MIME_TYPES,
                 new String[]{"application/zip", "application/x-zip-compressed", "application/octet-stream"});
         try {
@@ -255,8 +257,24 @@ public class MainActivity extends BaseActivity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, @Nullable Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode == REQUEST_PICK_ZIP && resultCode == RESULT_OK && data != null && data.getData() != null) {
-            importVoicePack(data.getData());
+        if (requestCode == REQUEST_PICK_ZIP && resultCode == RESULT_OK && data != null) {
+            List<Uri> selectedUris = new ArrayList<>();
+            ClipData clipData = data.getClipData();
+            if (clipData != null) {
+                for (int i = 0; i < clipData.getItemCount(); i++) {
+                    Uri uri = clipData.getItemAt(i).getUri();
+                    if (uri != null && !selectedUris.contains(uri)) {
+                        selectedUris.add(uri);
+                    }
+                }
+            } else if (data.getData() != null) {
+                selectedUris.add(data.getData());
+            }
+            if (selectedUris.size() == 1) {
+                importVoicePack(selectedUris.get(0));
+            } else if (!selectedUris.isEmpty()) {
+                importVoicePacks(selectedUris);
+            }
         }
     }
 
@@ -278,6 +296,48 @@ public class MainActivity extends BaseActivity {
                     ToastUtils.showLong(this, getString(R.string.voice_pack_import_failed_generic));
                 });
             }
+        });
+    }
+
+    /** 按选择顺序批量导入语音包，使用 ZIP 文件名作为各语音包名称 */
+    private void importVoicePacks(List<Uri> uris) {
+        setBusy(true, getString(R.string.common_loading));
+        executor.execute(() -> {
+            int successCount = 0;
+            int failedCount = 0;
+            String lastImportedId = "";
+            for (int i = 0; i < uris.size(); i++) {
+                VoicePackManager.PreparedPack prepared = null;
+                try {
+                    prepared = voicePackManager.prepareImport(uris.get(i));
+                    VoicePackManager.VoicePack pack = voicePackManager.finalizeImport(
+                            prepared, prepared.suggestedName);
+                    successCount++;
+                    lastImportedId = pack.id;
+                } catch (Exception e) {
+                    failedCount++;
+                    if (prepared != null) {
+                        voicePackManager.discardPreparedPack(prepared);
+                    }
+                    Log.e("MainActivity", "批量导入第 " + (i + 1) + " 个语音包失败", e);
+                }
+            }
+            int finalSuccessCount = successCount;
+            int finalFailedCount = failedCount;
+            String preferredId = lastImportedId;
+            runOnUiThread(() -> {
+                setBusy(false, null);
+                if (finalSuccessCount > 0) {
+                    refreshPackList(preferredId);
+                }
+                if (finalFailedCount == 0) {
+                    ToastUtils.show(this, getString(R.string.voice_pack_import_batch_success,
+                            finalSuccessCount));
+                } else {
+                    ToastUtils.showLong(this, getString(R.string.voice_pack_import_batch_result,
+                            finalSuccessCount, finalFailedCount));
+                }
+            });
         });
     }
 

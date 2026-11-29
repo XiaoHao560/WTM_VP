@@ -37,6 +37,8 @@
     <string name="voice_pack_operation_failed">The previous file operation was interrupted. Reconnect Shizuku and retry restoration</string>
     <string name="voice_pack_import_name_title">Name this voice pack</string>
     <string name="voice_pack_import_name_hint">Voice pack name</string>
+    <string name="voice_pack_import_batch_success">Successfully imported %1$d voice packs</string>
+    <string name="voice_pack_import_batch_result">Import finished: %1$d succeeded, %2$d failed</string>
     <string name="voice_pack_import_success">Voice pack imported</string>
     <string name="voice_pack_import_failed">Import failed: %1$s</string>
     <string name="voice_pack_delete_title">Delete voice pack</string>
