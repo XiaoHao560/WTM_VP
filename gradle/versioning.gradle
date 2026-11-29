@@ -1,0 +1,240 @@
+ext {
+    // 判断当前是否为纯 Debug 构建
+    isDebugVersionBuild = {
+        def taskNames = gradle.startParameter.taskNames.collect { it.toLowerCase() }
+        return taskNames.any { it.contains('debug') } &&
+                !taskNames.any { it.contains('release') }
+    }
+
+    // 读取可选的手动版本号覆盖配置
+    getCustomVersionConfig = {
+        def configFile = rootProject.file('gradle/version.properties')
+        def config = new Properties()
+
+        if (configFile.exists()) {
+            configFile.withInputStream { stream ->
+                config.load(stream)
+            }
+        }
+
+        return [
+            versionName: config.getProperty('versionName')?.trim(),
+            versionCode: config.getProperty('versionCode')?.trim()
+        ]
+    }
+
+    // 统一执行 Git 命令，避免在非 Git 项目中反复输出异常
+    runGitCommand = { List<String> arguments ->
+        try {
+            def command = ['git'] + arguments
+            def process = new ProcessBuilder(command)
+                    .directory(rootProject.projectDir)
+                    .redirectErrorStream(true)
+                    .start()
+            def output = process.inputStream.getText('UTF-8').trim()
+            def exitCode = process.waitFor()
+            return exitCode == 0 ? output : null
+        } catch (Exception ignored) {
+            return null
+        }
+    }
+
+    // Git 信息只读取一次，供版本名、版本号和构建信息共同使用
+    def cachedGitInfo = null
+    getGitInfo = {
+        if (cachedGitInfo != null) {
+            return cachedGitInfo
+        }
+
+        def isRepository = runGitCommand(['rev-parse', '--is-inside-work-tree']) == 'true'
+        if (!isRepository) {
+            cachedGitInfo = [available: false]
+            println '未检测到 Git 仓库，将使用备用版本信息；如需自动识别标签和提交记录，请在 Git 仓库中构建'
+            return cachedGitInfo
+        }
+
+        def describe = runGitCommand(['describe', '--tags', '--long', '--always'])
+        def commitHash = runGitCommand(['rev-parse', '--short', 'HEAD'])
+        def branchName = runGitCommand(['rev-parse', '--abbrev-ref', 'HEAD'])
+        def commitCountText = runGitCommand(['rev-list', '--count', 'HEAD'])
+
+        cachedGitInfo = [
+            available: true,
+            describe: describe ?: commitHash ?: 'unknown',
+            commitHash: commitHash ?: 'unknown',
+            branchName: branchName ?: 'HEAD',
+            commitCount: commitCountText?.isInteger() ? commitCountText.toInteger() : 0
+        ]
+        return cachedGitInfo
+    }
+
+    // 解析 git describe 输出，兼容正式版和 alpha、beta、rc 等预发布标签
+    parseGitDescribe = { String describe ->
+        def taggedCommitMatcher = describe =~ /^(v?\d+(?:\.\d+)*(?:-[0-9A-Za-z][0-9A-Za-z.-]*)?(?:\+[0-9A-Za-z.-]+)?)-(\d+)-g[0-9a-f]+$/
+        if (taggedCommitMatcher.matches()) {
+            return [
+                version: taggedCommitMatcher.group(1).replaceFirst('^v', ''),
+                commitsAfterTag: taggedCommitMatcher.group(2).toInteger()
+            ]
+        }
+
+        def exactTagMatcher = describe =~ /^v?(\d+(?:\.\d+)*(?:-[0-9A-Za-z][0-9A-Za-z.-]*)?(?:\+[0-9A-Za-z.-]+)?)$/
+        if (exactTagMatcher.matches()) {
+            return [version: exactTagMatcher.group(1), commitsAfterTag: 0]
+        }
+        return null
+    }
+
+    // 从 Git 信息生成 VersionCode，非 Git 源码包使用当天的基础编号
+    def cachedVersionCode = null
+    getGitVersionCode = {
+        if (cachedVersionCode != null) {
+            return cachedVersionCode
+        }
+
+        def customVersionCode = getCustomVersionConfig().versionCode
+        if (customVersionCode) {
+            try {
+                def parsedVersionCode = customVersionCode.toInteger()
+                if (parsedVersionCode <= 0) {
+                    throw new GradleException('gradle/version.properties: versionCode 必须大于 0')
+                }
+                println "使用手动 VersionCode：$parsedVersionCode"
+                cachedVersionCode = parsedVersionCode
+                return cachedVersionCode
+            } catch (NumberFormatException e) {
+                throw new GradleException("gradle/version.properties 中的 versionCode 无效：${customVersionCode}，必须为正 32 位整数", e)
+            }
+        }
+
+        def dateCode = new java.text.SimpleDateFormat('yyMMdd').format(new Date()).toInteger()
+        def gitInfo = getGitInfo()
+        def isDebugBuild = isDebugVersionBuild()
+        def commitCount = gitInfo.available ? gitInfo.commitCount : 0
+        def commitSuffix = isDebugBuild ? 0 : commitCount % 1000
+        cachedVersionCode = dateCode * 1000 + commitSuffix
+
+        println '=== VersionCode 生成信息 ==='
+        println "构建日期：${new Date()}"
+        println "构建类型：${isDebugBuild ? 'Debug' : 'Release/Other'}"
+        println "Git 提交数量：${gitInfo.available ? commitCount : '不可用'}"
+        println "提交数量后缀：$commitSuffix"
+        println "日期编号：$dateCode"
+        println "生成的 VersionCode：$cachedVersionCode"
+        return cachedVersionCode
+    }
+
+    // 判断主分支，Pull Request 和其他分支均按开发版本处理
+    isMainBranch = { String branchName ->
+        return branchName == 'main' || branchName == 'master'
+    }
+
+    // 将分支名转换为可安全写入 VersionName 的格式
+    getSafeBranchName = { String branchName ->
+        def safeName = (branchName ?: 'dev')
+                .replaceAll('[^a-zA-Z0-9.-]', '-')
+                .replaceAll('^-+|-+$', '')
+                .replaceAll('-+', '-')
+                .toLowerCase()
+                .take(15)
+        return safeName ?: 'dev'
+    }
+
+    // Debug 版本统一追加 -debug，避免与分支或标签版本信息混淆
+    addBuildTypeSuffix = { String versionName ->
+        def normalizedVersion = (versionName ?: '1.0.0').trim()
+        if (isDebugVersionBuild() && !normalizedVersion.toLowerCase().endsWith('-debug')) {
+            return "${normalizedVersion}-debug"
+        }
+        return normalizedVersion
+    }
+
+    // 从 Git 标签、分支信息和构建类型生成 VersionName
+    def cachedVersionName = null
+    getGitVersionName = {
+        if (cachedVersionName != null) {
+            return cachedVersionName
+        }
+
+        def customVersionName = getCustomVersionConfig().versionName
+        if (customVersionName) {
+            cachedVersionName = addBuildTypeSuffix(customVersionName)
+            println "使用手动 VersionName：$cachedVersionName"
+            return cachedVersionName
+        }
+
+        def gitInfo = getGitInfo()
+        def githubRef = System.getenv('GITHUB_REF')
+        def branchName = gitInfo.available ? gitInfo.branchName : 'dev'
+        def isTagBuild = githubRef?.startsWith('refs/tags/')
+
+        if (branchName == 'HEAD') {
+            if (githubRef?.startsWith('refs/heads/')) {
+                branchName = githubRef.substring('refs/heads/'.length())
+            } else if (githubRef?.startsWith('refs/pull/')) {
+                def pullRequestNumber = githubRef.split('/')[2]
+                branchName = "pr-${pullRequestNumber}"
+            } else if (isTagBuild) {
+                branchName = 'tag'
+            } else if (gitInfo.available) {
+                branchName = "detached-${gitInfo.commitHash}"
+            }
+        }
+
+        def baseVersion
+        if (isTagBuild) {
+            // CI Tag 构建直接读取触发构建的 Tag，避免被其他历史 Tag 干扰
+            def tagName = githubRef.substring('refs/tags/'.length())
+            baseVersion = extractVersionFromTag(tagName)
+        } else {
+            def tagInfo = gitInfo.available ? parseGitDescribe(gitInfo.describe) : null
+            if (tagInfo != null) {
+                baseVersion = tagInfo.commitsAfterTag == 0
+                        ? tagInfo.version
+                        : "${tagInfo.version}.${tagInfo.commitsAfterTag}"
+            } else {
+                // 仓库没有可解析的版本 Tag 时回退到基础版本号，不将 Commit Hash 拼入 VersionName
+                baseVersion = '1.0.0'
+            }
+        }
+
+        def mainBranch = isMainBranch(branchName)
+        def safeBranchName = getSafeBranchName(branchName)
+        def versionName = baseVersion
+
+        if (!isTagBuild && !mainBranch) {
+            versionName = "${baseVersion}-${safeBranchName}"
+        }
+
+        cachedVersionName = addBuildTypeSuffix(versionName)
+
+        println '=== VersionName 生成信息 ==='
+        println "Git Describe：${gitInfo.available ? gitInfo.describe : '不可用'}"
+        println "Commit Hash：${gitInfo.available ? gitInfo.commitHash : 'unknown'}"
+        println "最终分支：$branchName"
+        println "是否主分支：$mainBranch"
+        println "基础版本号：$baseVersion"
+        println "构建类型后缀：${isDebugVersionBuild() ? '-debug' : '无'}"
+        println "生成的 VersionName：$cachedVersionName"
+        return cachedVersionName
+    }
+
+    getGitCommit = {
+        def gitInfo = getGitInfo()
+        return gitInfo.available ? gitInfo.commitHash : 'unknown'
+    }
+}
+
+tasks.register('printVersionInfo') {
+    group = 'help'
+    description = '显示 Git 自动生成的应用版本信息'
+    doLast {
+        def gitInfo = getGitInfo()
+        println '=== WTM_VP 版本信息 ==='
+        println "Version Code：${getGitVersionCode()}"
+        println "Version Name：${getGitVersionName()}"
+        println "Git Commit：${getGitCommit()}"
+        println "Git Branch：${gitInfo.available ? gitInfo.branchName : 'unknown'}"
+        println "Git Describe：${gitInfo.available ? gitInfo.describe : 'unavailable'}"
+    }
+}

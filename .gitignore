@@ -86,9 +86,11 @@ lint/tmp/
 .androidide/
 .acside/
 *.keystore
+*.jks
 keystore.properties
 keystore.txt
-key/
+key/*
+gradle/version.properties
 TODO
 AGENTS.md
 gradle.properties

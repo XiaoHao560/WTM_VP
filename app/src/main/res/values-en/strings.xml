@@ -78,6 +78,8 @@
     <string name="theme_mode_light">Light</string>
     <string name="theme_mode_dark">Dark</string>
     <string name="background_card_title">Background operation</string>
+    <string name="hide_from_recents_title">Hide from Recents</string>
+    <string name="hide_from_recents_summary">The app task will be removed from Recents while the app can continue running in the background. Launch the app from the home screen to open it again. This does not prevent the system from stopping the app</string>
     <string name="keep_alive_overlay_title">Transparent overlay keep-alive assistance</string>
     <string name="keep_alive_overlay_summary">Uses a transparent overlay approach similar to GKD. It may reduce background process cleanup on some devices, requires overlay permission, and cannot guarantee the app will never be stopped</string>
     <string name="keep_alive_overlay_permission_required">Overlay permission is required first</string>

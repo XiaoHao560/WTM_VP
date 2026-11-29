@@ -22,6 +22,7 @@ import com.xiaohao.wtm.vp.R;
 import com.xiaohao.wtm.vp.databinding.ActivityMainBinding;
 import com.xiaohao.wtm.vp.manager.AppStateStore;
 import com.xiaohao.wtm.vp.manager.MonitorServiceManager;
+import com.xiaohao.wtm.vp.manager.RecentTaskManager;
 import com.xiaohao.wtm.vp.manager.ShizukuManager;
 import com.xiaohao.wtm.vp.manager.VoicePackController;
 import com.xiaohao.wtm.vp.manager.VoicePackManager;
@@ -104,6 +105,7 @@ public class MainActivity extends BaseActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        RecentTaskManager.sync(this);
         shizukuManager.addListener(shizukuListener);
         // 优先提交前台服务启动请求，避免 Shizuku 状态刷新影响通知恢复时机
         MonitorServiceManager.sync(this);

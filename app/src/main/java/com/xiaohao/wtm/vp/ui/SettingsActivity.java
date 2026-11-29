@@ -14,12 +14,13 @@ import com.xiaohao.wtm.vp.R;
 import com.xiaohao.wtm.vp.databinding.ActivitySettingsBinding;
 import com.xiaohao.wtm.vp.manager.AppStateStore;
 import com.xiaohao.wtm.vp.manager.MonitorServiceManager;
+import com.xiaohao.wtm.vp.manager.RecentTaskManager;
 import com.xiaohao.wtm.vp.manager.ThemeManager;
 import com.xiaohao.wtm.vp.utils.Log;
 import com.xiaohao.wtm.vp.utils.DropdownMenuHelper;
 import com.xiaohao.wtm.vp.utils.ToastUtils;
 
-/** 设置页面，管理外观、透明悬浮窗辅助和卸载前提示 */
+/** 设置页面，管理外观、后台运行选项和卸载前提示 */
 public class SettingsActivity extends BaseActivity {
     private static final int REQUEST_OVERLAY_PERMISSION = 2101;
 
@@ -27,6 +28,7 @@ public class SettingsActivity extends BaseActivity {
     private AppStateStore state;
     private boolean waitingForOverlayPermission;
     private boolean updatingOverlaySwitch;
+    private boolean updatingRecentTasksSwitch;
 
     @Override
     protected int getToolbarContainerId() {
@@ -49,12 +51,15 @@ public class SettingsActivity extends BaseActivity {
         binding.btnSettingsLogs.setOnClickListener(v -> startActivity(new Intent(this, LogViewerActivity.class)));
         setupAppearance();
         setupLanguage();
+        setupRecentTasks();
         setupOverlay();
     }
 
     @Override
     protected void onResume() {
         super.onResume();
+        refreshRecentTasksSwitch();
+        RecentTaskManager.sync(this);
         refreshOverlaySwitch();
         MonitorServiceManager.sync(this);
     }
@@ -120,6 +125,26 @@ public class SettingsActivity extends BaseActivity {
         int selectedIndex = Math.max(0, Math.min(options.length - 1, state.getAppLanguage()));
         DropdownMenuHelper.setItems(this, binding.languageDropdown,
                 options, options[selectedIndex]);
+    }
+
+    private void setupRecentTasks() {
+        binding.switchHideFromRecents.setSaveEnabled(false);
+        binding.switchHideFromRecents.setSaveFromParentEnabled(false);
+        refreshRecentTasksSwitch();
+        binding.switchHideFromRecents.setOnCheckedChangeListener((button, checked) -> {
+            if (updatingRecentTasksSwitch) {
+                return;
+            }
+            state.setHideFromRecentsEnabled(checked);
+            RecentTaskManager.setExcluded(this, checked);
+            Log.i("SettingsActivity", "从最近任务列表隐藏应用设置变更为：" + checked);
+        });
+    }
+
+    private void refreshRecentTasksSwitch() {
+        updatingRecentTasksSwitch = true;
+        binding.switchHideFromRecents.setChecked(state.isHideFromRecentsEnabled());
+        updatingRecentTasksSwitch = false;
     }
 
     private void setupOverlay() {

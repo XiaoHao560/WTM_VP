@@ -2,7 +2,7 @@ package com.xiaohao.wtm.vp.manager;
 
 import android.content.Context;
 
-/** 持久化语音包应用状态与自动化选项，并支持主进程和监控进程共享 */
+/** 持久化应用状态、外观设置与自动化选项，并支持主进程和监控进程共享 */
 public final class AppStateStore {
     public static final String OP_IDLE = "IDLE";
     public static final String OP_APPLYING = "APPLYING";
@@ -19,6 +19,7 @@ public final class AppStateStore {
     private static final String KEY_AUTO_APPLY = KEY_PREFIX + "auto_apply";
     private static final String KEY_APPLY_DELAY = KEY_PREFIX + "apply_delay_seconds";
     private static final String KEY_OVERLAY = KEY_PREFIX + "keep_alive_overlay";
+    private static final String KEY_HIDE_FROM_RECENTS = KEY_PREFIX + "hide_from_recents";
     private static final String KEY_DYNAMIC_COLOR = KEY_PREFIX + "dynamic_color";
     private static final String KEY_THEME_MODE = KEY_PREFIX + "theme_mode";
     private static final String KEY_APP_LANGUAGE = KEY_PREFIX + "app_language";
@@ -103,6 +104,14 @@ public final class AppStateStore {
 
     public void setApplyDelaySeconds(int seconds) {
         storage.putInt(KEY_APPLY_DELAY, Math.max(1, Math.min(3600, seconds)));
+    }
+
+    public boolean isHideFromRecentsEnabled() {
+        return storage.getBoolean(KEY_HIDE_FROM_RECENTS, false);
+    }
+
+    public void setHideFromRecentsEnabled(boolean enabled) {
+        storage.putBoolean(KEY_HIDE_FROM_RECENTS, enabled);
     }
 
     public boolean isKeepAliveOverlayEnabled() {

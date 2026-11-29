@@ -2,17 +2,96 @@ plugins {
     alias(libs.plugins.android.application)
 }
 
+// 使用独立脚本统一生成 Git 版本信息
+apply from: '../gradle/versioning.gradle'
+
+def isRunningOnGithub = System.getenv('GITHUB_ACTIONS') == 'true'
+println "=== WTM_VP 构建环境 ==="
+println "是否运行于 GitHub Actions：$isRunningOnGithub"
+
+// 读取本地 key 目录中的签名配置
+def getLocalKeystoreConfig = {
+    def propertiesFile = rootProject.file('key/keystore.properties')
+    if (!propertiesFile.exists()) {
+        println '未找到本地签名配置 key/keystore.properties'
+        return null
+    }
+
+    try {
+        def properties = new Properties()
+        propertiesFile.withInputStream { stream ->
+            properties.load(stream)
+        }
+
+        def storeFileName = properties.getProperty('storeFile', '').trim()
+        def storePassword = properties.getProperty('storePassword', '').trim()
+        def keyAlias = properties.getProperty('keyAlias', '').trim()
+        def keyPassword = properties.getProperty('keyPassword', '').trim()
+        if (!storeFileName || !storePassword || !keyAlias || !keyPassword) {
+            println '本地签名配置不完整，请检查 key/keystore.properties'
+            return null
+        }
+
+        // 相对路径以 key 目录为基准，允许通过配置指定不同名称的签名文件
+        def keystoreFile = new File(propertiesFile.parentFile, storeFileName)
+        if (!keystoreFile.isFile()) {
+            println "本地签名文件不存在：${keystoreFile}"
+            return null
+        }
+
+        println '已加载本地签名配置'
+        return [
+            storeFile: keystoreFile,
+            storePassword: storePassword,
+            keyAlias: keyAlias,
+            keyPassword: keyPassword
+        ]
+    } catch (Exception e) {
+        println "读取本地签名配置失败：${e.message}"
+        return null
+    }
+}
+
+// 从 GitHub Actions 环境变量读取签名配置
+def getCiKeystoreConfig = {
+    def storePassword = System.getenv('KEYSTORE_PASSWORD')
+    def keyAlias = System.getenv('KEY_ALIAS')
+    def keyPassword = System.getenv('KEY_PASSWORD')
+    if (!storePassword || !keyAlias || !keyPassword) {
+        println 'GitHub Actions 未配置完整签名环境变量，Debug 构建将使用默认 Debug 签名'
+        return null
+    }
+
+    def keystoreFile = rootProject.file('xiaohao-app-key.keystore')
+    if (!keystoreFile.isFile()) {
+        println "CI 签名文件不存在：${keystoreFile}"
+        return null
+    }
+
+    println '已加载 GitHub Actions 签名配置'
+    return [
+        storeFile: keystoreFile,
+        storePassword: storePassword,
+        keyAlias: keyAlias,
+        keyPassword: keyPassword
+    ]
+}
+
+def signingConfigValues = isRunningOnGithub ? getCiKeystoreConfig() : getLocalKeystoreConfig()
+def hasSigningConfig = signingConfigValues != null
+
 android {
     namespace 'com.xiaohao.wtm.vp'
     compileSdk 36
-    buildToolsVersion "35.0.1"
+    buildToolsVersion '35.0.1'
 
     defaultConfig {
         applicationId 'com.xiaohao.wtm.vp'
         minSdk 24
         targetSdk 34
-        versionCode 1
-        versionName '1.0'
+        versionCode getGitVersionCode()
+        versionName getGitVersionName()
+        buildConfigField 'String', 'GIT_COMMIT', '"' + getGitCommit() + '"'
     }
 
     buildFeatures {
@@ -20,16 +99,99 @@ android {
         aidl true
         buildConfig true
     }
-    
+
+    if (hasSigningConfig) {
+        signingConfigs {
+            debug {
+                storeFile signingConfigValues.storeFile
+                storePassword signingConfigValues.storePassword
+                keyAlias signingConfigValues.keyAlias
+                keyPassword signingConfigValues.keyPassword
+                enableV1Signing true
+                enableV2Signing true
+                enableV3Signing true
+                enableV4Signing false
+            }
+
+            create('release') {
+                storeFile signingConfigValues.storeFile
+                storePassword signingConfigValues.storePassword
+                keyAlias signingConfigValues.keyAlias
+                keyPassword signingConfigValues.keyPassword
+                enableV1Signing true
+                enableV2Signing true
+                enableV3Signing true
+                enableV4Signing false
+            }
+        }
+    }
+
     buildTypes {
         debug {
-            applicationIdSuffix ".debug"
+            if (hasSigningConfig) {
+                signingConfig signingConfigs.debug
+            }
+            applicationIdSuffix '.debug'
+        }
+
+        release {
+            if (hasSigningConfig) {
+                signingConfig signingConfigs.release
+            }
+            minifyEnabled false
+            shrinkResources false
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+    }
+
+    applicationVariants.all { variant ->
+        variant.outputs.all { output ->
+            def appName = 'WTM_VP'
+            def buildTypeSuffix = variant.buildType.name == 'debug' ? '-debug' : ''
+            def abiName = output.filters.find { it.filterType == com.android.build.OutputFile.ABI }?.identifier ?: 'universal'
+            output.outputFileName = "${appName}-${abiName}${buildTypeSuffix}-v${variant.versionName}(${variant.versionCode}).apk"
         }
     }
 
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+// Release 构建必须使用项目自有签名，避免意外生成无法用于正式升级的 APK
+gradle.taskGraph.whenReady { taskGraph ->
+    def releaseBuildRequested = taskGraph.allTasks.any { task ->
+        task.name.toLowerCase().contains('release')
+    }
+    if (releaseBuildRequested && !hasSigningConfig) {
+        throw new GradleException(
+                'Release 构建缺少签名配置，请创建 key/keystore.properties 并放入密钥文件，或在 CI 中配置 KEYSTORE_PASSWORD、KEY_ALIAS 和 KEY_PASSWORD 环境变量'
+        )
+    }
+}
+
+tasks.register('checkSigningConfig') {
+    group = 'verification'
+    description = '检查本地或 CI 签名配置是否可用'
+    doLast {
+        println '=== WTM_VP 签名配置检查 ==='
+        println "当前环境：${isRunningOnGithub ? 'GitHub Actions' : '本地构建'}"
+        println "签名配置可用：$hasSigningConfig"
+        if (hasSigningConfig) {
+            println "签名文件：${signingConfigValues.storeFile}"
+            println "签名文件存在：${signingConfigValues.storeFile.isFile()}"
+        }
+    }
+}
+
+tasks.configureEach {
+    if (name == 'preBuild') {
+        doFirst {
+            println "Build Info：${getGitVersionName()} (${getGitVersionCode()})"
+            println "Git Commit：${getGitCommit()}"
+            println "Build Type：${gradle.taskGraph.allTasks.any { it.name.toLowerCase().contains('release') } ? 'Release' : 'Debug'}"
+        }
     }
 }
 

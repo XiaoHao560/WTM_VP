@@ -78,6 +78,8 @@
     <string name="theme_mode_light">浅色</string>
     <string name="theme_mode_dark">深色</string>
     <string name="background_card_title">后台运行</string>
+    <string name="hide_from_recents_title">从最近任务中隐藏</string>
+    <string name="hide_from_recents_summary">开启后，应用任务将从最近任务列表中移除，应用仍会在后台运行；需要再次打开时，请从桌面启动。此功能不会阻止系统结束后台进程</string>
     <string name="keep_alive_overlay_title">透明悬浮窗保活辅助</string>
     <string name="keep_alive_overlay_summary">参考 GKD 的透明悬浮窗方案，尝试降低部分系统清理后台的概率，需要悬浮窗权限，但不能保证应用永远不会被系统结束</string>
     <string name="keep_alive_overlay_permission_required">需要先授予悬浮窗权限</string>
