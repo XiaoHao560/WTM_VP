@@ -7,6 +7,7 @@ import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Intent;
 import android.content.pm.ServiceInfo;
+import android.graphics.Bitmap;
 import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
@@ -35,6 +36,10 @@ public class GameMonitorService extends Service {
     private static final int NOTIFICATION_ID = 7101;
     private static final long POLL_INTERVAL_MS = 3000L;
     private static final long EXIT_CONFIRM_MS = 10000L;
+
+    /** 使用透明大图标，避免部分系统界面在通知右侧重复展示应用图标 */
+    private static final Bitmap TRANSPARENT_LARGE_ICON =
+            Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888);
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
@@ -148,6 +153,7 @@ public class GameMonitorService extends Service {
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         return new NotificationCompat.Builder(this, CHANNEL_ID)
                 .setSmallIcon(R.mipmap.ic_launcher)
+                .setLargeIcon(TRANSPARENT_LARGE_ICON)
                 .setContentTitle(getString(R.string.monitor_notification_title))
                 .setContentText(getString(R.string.monitor_starting))
                 .setContentIntent(pendingIntent)
@@ -200,6 +206,7 @@ public class GameMonitorService extends Service {
         }
         return new NotificationCompat.Builder(this, CHANNEL_ID)
                 .setSmallIcon(R.mipmap.ic_launcher)
+                .setLargeIcon(TRANSPARENT_LARGE_ICON)
                 .setContentTitle(getString(R.string.monitor_notification_title))
                 .setContentText(content)
                 .setContentIntent(pendingIntent)
