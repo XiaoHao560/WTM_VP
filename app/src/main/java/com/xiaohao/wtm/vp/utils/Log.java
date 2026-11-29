@@ -1,30 +1,51 @@
 package com.xiaohao.wtm.vp.utils;
 
-import java.io.File;
-import java.io.FileOutputStream;
-import java.nio.charset.StandardCharsets;
-import java.text.SimpleDateFormat;
-import java.util.Date;
-import java.util.Locale;
+import android.os.RemoteException;
+
+import com.xiaohao.wtm.vp.shizuku.IUserServiceLogCallback;
+
+import java.util.concurrent.CopyOnWriteArrayList;
 
 /** 统一封装 Logcat、调用位置和应用文件日志 */
 public final class Log {
     private static final String LOG_CLASS_NAME = Log.class.getName();
-    private static final Object REMOTE_LOG_LOCK = new Object();
-    private static volatile File remoteLogFile;
+    private static final CopyOnWriteArrayList<IUserServiceLogCallback> remoteLogCallbacks =
+            new CopyOnWriteArrayList<>();
 
     private Log() {
         throw new UnsupportedOperationException("工具类不可实例化");
     }
 
-    /** 设置 Shizuku UserService 进程使用的共享日志文件 */
-    public static void setRemoteLogFile(String path) {
-        remoteLogFile = path == null || path.trim().isEmpty() ? null : new File(path);
+    /** 注册应用进程日志回调，允许主进程和后台监控进程共同接收特权日志 */
+    public static void addRemoteLogCallback(IUserServiceLogCallback callback) {
+        if (callback == null) {
+            return;
+        }
+        for (IUserServiceLogCallback existing : remoteLogCallbacks) {
+            if (existing.asBinder().equals(callback.asBinder())) {
+                return;
+            }
+        }
+        remoteLogCallbacks.add(callback);
     }
 
-    /** 获取 Shizuku UserService 正在使用的共享日志文件 */
-    public static File getRemoteLogFile() {
-        return remoteLogFile;
+    /** 清理 Shizuku UserService 持有的应用进程日志回调 */
+    public static void clearRemoteLogCallbacks() {
+        remoteLogCallbacks.clear();
+    }
+
+    /** 将 Shizuku UserService 崩溃报告交给首个可用的应用进程保存 */
+    public static void reportRemoteCrashReport(String report) {
+        for (IUserServiceLogCallback callback : remoteLogCallbacks) {
+            try {
+                callback.onCrashReport(report);
+                return;
+            } catch (RemoteException e) {
+                remoteLogCallbacks.remove(callback);
+                android.util.Log.w("WTM_VP_UserService", "应用进程日志回调已断开，尝试其他进程", e);
+            }
+        }
+        android.util.Log.e("WTM_VP_UserService", report == null ? "Shizuku UserService 崩溃" : report);
     }
 
     public static int v(String tag, String message) {
@@ -100,33 +121,14 @@ public final class Log {
     }
 
     private static void appendRemoteLog(String level, String tag, String message, Throwable throwable) {
-        File file = remoteLogFile;
-        if (file == null) {
-            return;
-        }
-        String time = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.getDefault())
-                .format(new Date());
-        StringBuilder builder = new StringBuilder()
-                .append('[').append(time).append("] ")
-                .append('[').append(level).append("] ")
-                .append('[').append(tag).append("] ")
-                .append(message == null ? "" : message);
-        if (throwable != null) {
-            builder.append('\n').append(android.util.Log.getStackTraceString(throwable));
-        }
-        builder.append('\n');
-        synchronized (REMOTE_LOG_LOCK) {
+        String stackTrace = throwable == null ? null : android.util.Log.getStackTraceString(throwable);
+        for (IUserServiceLogCallback callback : remoteLogCallbacks) {
             try {
-                File parent = file.getParentFile();
-                if (parent != null && !parent.exists() && !parent.mkdirs()) {
-                    return;
-                }
-                try (FileOutputStream output = new FileOutputStream(file, true)) {
-                    output.write(builder.toString().getBytes(StandardCharsets.UTF_8));
-                    output.flush();
-                }
-            } catch (Exception e) {
-                android.util.Log.e("WTM_VP", "写入远程日志文件失败", e);
+                callback.onLog(level, tag, message, stackTrace);
+                return;
+            } catch (RemoteException e) {
+                remoteLogCallbacks.remove(callback);
+                android.util.Log.w("WTM_VP_UserService", "应用进程日志回调已断开，尝试其他进程", e);
             }
         }
     }

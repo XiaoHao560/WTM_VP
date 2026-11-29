@@ -8,10 +8,12 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
+import android.os.RemoteException;
 
 import com.xiaohao.wtm.vp.BuildConfig;
 import com.xiaohao.wtm.vp.service.UserService;
 import com.xiaohao.wtm.vp.shizuku.IUserService;
+import com.xiaohao.wtm.vp.shizuku.IUserServiceLogCallback;
 import com.xiaohao.wtm.vp.utils.Log;
 import com.xiaohao.wtm.vp.utils.LogManager;
 
@@ -33,6 +35,27 @@ public final class ShizukuManager {
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final CopyOnWriteArrayList<Runnable> listeners = new CopyOnWriteArrayList<>();
     private volatile IUserService userService;
+    private final IUserServiceLogCallback userServiceLogCallback = new IUserServiceLogCallback.Stub() {
+        @Override
+        public void onLog(String level, String tag, String message, String stackTrace) {
+            try {
+                LogManager.getInstance().appendRemote(level, tag, message, stackTrace);
+            } catch (RuntimeException e) {
+                // 回调自身异常时只写入 Logcat，避免再次调用同一个日志回调
+                android.util.Log.e("WTM_VP", "接收 Shizuku UserService 日志失败", e);
+            }
+        }
+
+        @Override
+        public void onCrashReport(String report) {
+            try {
+                LogManager.getInstance().writeRemoteCrashReport(report);
+            } catch (RuntimeException e) {
+                // 回调自身异常时只写入 Logcat，避免再次调用同一个日志回调
+                android.util.Log.e("WTM_VP", "接收 Shizuku UserService 崩溃报告失败", e);
+            }
+        }
+    };
     private volatile int status = STATUS_NOT_RUNNING;
     private volatile boolean binding;
     private boolean initialized;
@@ -63,9 +86,9 @@ public final class ShizukuManager {
             userService = IUserService.Stub.asInterface(service);
             binding = false;
             try {
-                userService.initializeLog(LogManager.getInstance(context).getLogFile().getAbsolutePath());
+                userService.initializeLog(userServiceLogCallback);
             } catch (Throwable e) {
-                Log.w("ShizukuManager", "配置 Shizuku UserService 日志文件失败", e);
+                Log.w("ShizukuManager", "配置 Shizuku UserService 日志回调失败", e);
             }
             setStatus(STATUS_CONNECTED);
             Log.i("ShizukuManager", "Shizuku UserService 连接成功，UID=" + safeGetUid());
@@ -225,7 +248,7 @@ public final class ShizukuManager {
                 .daemon(false)
                 .processNameSuffix("privileged")
                 .debuggable(BuildConfig.DEBUG)
-                .version(2);
+                .version(3);
         try {
             Shizuku.bindUserService(userServiceArgs, serviceConnection);
             mainHandler.removeCallbacks(bindingTimeout);

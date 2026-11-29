@@ -4,6 +4,7 @@ import android.os.RemoteException;
 import android.os.SystemClock;
 
 import com.xiaohao.wtm.vp.shizuku.IUserService;
+import com.xiaohao.wtm.vp.shizuku.IUserServiceLogCallback;
 import com.xiaohao.wtm.vp.utils.Log;
 
 import org.json.JSONArray;
@@ -13,14 +14,14 @@ import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
-import java.nio.charset.StandardCharsets;
-import java.text.SimpleDateFormat;
-import java.util.Date;
-import java.util.Locale;
 import java.io.IOException;
 import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.List;
+import java.util.Locale;
 
 /** 在 Shizuku shell 权限进程中执行游戏目录检测、备份、覆盖和恢复 */
 public class UserService extends IUserService.Stub {
@@ -31,10 +32,10 @@ public class UserService extends IUserService.Stub {
     }
 
     @Override
-    public void initializeLog(String logFilePath) {
-        Log.setRemoteLogFile(logFilePath);
+    public void initializeLog(IUserServiceLogCallback callback) {
+        Log.addRemoteLogCallback(callback);
         installRemoteCrashHandler();
-        Log.i("WTM_VP_UserService", "已连接应用共享日志文件：" + logFilePath);
+        Log.i("WTM_VP_UserService", "已连接应用日志回调");
     }
 
     /** Shizuku UserService 运行在独立进程，单独记录该进程的未捕获异常 */
@@ -49,16 +50,8 @@ public class UserService extends IUserService.Stub {
         });
     }
 
-    /** 将 Shizuku 特权进程崩溃写入应用共用的崩溃日志目录 */
+    /** 将特权进程崩溃报告通过 Binder 交给应用进程保存 */
     private void saveRemoteCrashReport(String threadName, Throwable error) {
-        File logFile = Log.getRemoteLogFile();
-        if (logFile == null) {
-            return;
-        }
-        File directory = logFile.getParentFile();
-        if (directory == null) {
-            return;
-        }
         String report = "【Shizuku UserService 崩溃】\n"
                 + "崩溃时间：" + new SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.getDefault())
                 .format(new Date()) + "\n"
@@ -67,20 +60,7 @@ public class UserService extends IUserService.Stub {
                 + "异常类型：" + error.getClass().getName() + "\n"
                 + "异常描述：" + (error.getMessage() == null ? "无" : error.getMessage()) + "\n\n"
                 + android.util.Log.getStackTraceString(error) + "\n";
-        byte[] bytes = report.getBytes(StandardCharsets.UTF_8);
-        try (FileOutputStream output = new FileOutputStream(new File(directory, "Crash.log"), true)) {
-            output.write(bytes);
-            output.getFD().sync();
-        } catch (Exception writeError) {
-            Log.e("WTM_VP_UserService", "写入特权进程崩溃历史失败", writeError);
-        }
-        try (FileOutputStream output = new FileOutputStream(
-                new File(directory, "crash_report_current.txt"), false)) {
-            output.write(bytes);
-            output.getFD().sync();
-        } catch (Exception writeError) {
-            Log.e("WTM_VP_UserService", "写入特权进程崩溃报告失败", writeError);
-        }
+        Log.reportRemoteCrashReport(report);
     }
 
     @Override
@@ -369,6 +349,7 @@ public class UserService extends IUserService.Stub {
     @Override
     public void destroy() {
         Log.i("WTM_VP_UserService", "Shizuku UserService 已停止");
+        Log.clearRemoteLogCallbacks();
         System.exit(0);
     }
 

@@ -34,11 +34,16 @@ public final class LogManager {
         public final String throwable;
 
         private LogEntry(String level, String tag, String message, Throwable throwable) {
+            this(level, tag, message,
+                    throwable == null ? null : android.util.Log.getStackTraceString(throwable));
+        }
+
+        private LogEntry(String level, String tag, String message, String stackTrace) {
             this.timestamp = System.currentTimeMillis();
             this.level = level;
             this.tag = tag == null ? "WTM_VP" : tag;
             this.message = message == null ? "" : message;
-            this.throwable = throwable == null ? null : android.util.Log.getStackTraceString(throwable);
+            this.throwable = stackTrace;
         }
 
         public String getFormattedMessage() {
@@ -106,7 +111,15 @@ public final class LogManager {
     }
 
     public void append(String level, String tag, String message, Throwable throwable) {
-        LogEntry entry = new LogEntry(level, tag, message, throwable);
+        appendEntry(new LogEntry(level, tag, message, throwable));
+    }
+
+    /** 接收 Shizuku UserService 通过 Binder 回传的日志，由当前应用进程统一保存 */
+    public void appendRemote(String level, String tag, String message, String stackTrace) {
+        appendEntry(new LogEntry(level, tag, message, stackTrace));
+    }
+
+    private void appendEntry(LogEntry entry) {
         memoryCache.add(entry);
         while (memoryCache.size() > MAX_MEMORY_CACHE) {
             memoryCache.remove(0);
@@ -135,6 +148,27 @@ public final class LogManager {
                 }
             }
         });
+    }
+
+    /** 在应用进程中保存 Shizuku UserService 崩溃报告，不让特权进程直接创建应用日志目录 */
+    public void writeRemoteCrashReport(String report) {
+        if (report == null || report.isEmpty()) {
+            return;
+        }
+        synchronized (fileLock) {
+            writeCrashReportFile(new File(logDirectory, "Crash.log"), report, true);
+            writeCrashReportFile(new File(logDirectory, "crash_report_current.txt"), report, false);
+        }
+    }
+
+    private void writeCrashReportFile(File file, String report, boolean append) {
+        try (FileOutputStream output = new FileOutputStream(file, append)) {
+            output.write((report + '\n').getBytes(StandardCharsets.UTF_8));
+            output.flush();
+            output.getFD().sync();
+        } catch (IOException e) {
+            android.util.Log.e("WTM_VP", "写入 Shizuku UserService 崩溃报告失败", e);
+        }
     }
 
     /** 注册实时日志监听器，页面退出时应移除监听 */
