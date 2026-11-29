@@ -147,7 +147,7 @@ public class GameMonitorService extends Service {
         PendingIntent pendingIntent = PendingIntent.getActivity(this, 0, openIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         return new NotificationCompat.Builder(this, CHANNEL_ID)
-                .setSmallIcon(R.drawable.ic_notification)
+                .setSmallIcon(R.mipmap.ic_launcher)
                 .setContentTitle(getString(R.string.monitor_notification_title))
                 .setContentText(getString(R.string.monitor_starting))
                 .setContentIntent(pendingIntent)
@@ -199,7 +199,7 @@ public class GameMonitorService extends Service {
             }
         }
         return new NotificationCompat.Builder(this, CHANNEL_ID)
-                .setSmallIcon(R.drawable.ic_notification)
+                .setSmallIcon(R.mipmap.ic_launcher)
                 .setContentTitle(getString(R.string.monitor_notification_title))
                 .setContentText(content)
                 .setContentIntent(pendingIntent)
