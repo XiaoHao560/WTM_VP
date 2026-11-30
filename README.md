@@ -1,6 +1,6 @@
 # WTM_VP
 
-[简体中文](README.md) | [English](README_EN.md)
+简体中文 | [English](README_EN.md)
 
 WTM_VP 是一款用于《战争雷霆：移动版》的 Android 语音包管理工具，可通过 Shizuku 将 ZIP 语音包中的 `.bank` 资源文件应用到游戏目录，并在需要时恢复原始文件
 
@@ -137,7 +137,7 @@ WTM_VP-{ABI}[-debug]-v{versionName}({versionCode}).apk
 本地构建时，将签名文件放入项目根目录的 `key/` 文件夹，并创建 `key/keystore.properties`：
 
 ```properties
-storeFile=xiaohao-app-key.keystore
+storeFile=你的密钥文件名
 storePassword=你的密钥库密码
 keyAlias=你的密钥别名
 keyPassword=你的密钥密码

@@ -1,6 +1,6 @@
 # WTM_VP
 
-[简体中文](README.md) | [English](README_EN.md)
+[简体中文](README.md) | English
 
 WTM_VP is an Android voice pack manager for War Thunder Mobile, using Shizuku to apply `.bank` resource files from ZIP archives to the game directory and restore the original files when needed
 
@@ -137,7 +137,7 @@ ABI splits are not enabled, so the ABI identifier is `universal`, and Debug APKs
 For local builds, put your keystore file in the `key/` directory at the project root and create `key/keystore.properties`:
 
 ```properties
-storeFile=xiaohao-app-key.keystore
+storeFile=your-keystore-file-name
 storePassword=your-keystore-password
 keyAlias=your-key-alias
 keyPassword=your-key-password
