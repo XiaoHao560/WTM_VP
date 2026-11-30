@@ -38,7 +38,3 @@ CI 工作流会将 `KEYSTORE_BASE64` 解码为项目根目录下的 `xiaohao-app
 ## 构建产物命名
 
 APK 文件名与 EzConvert 保持一致，格式为 `WTM_VP-{ABI}[-debug]-v{versionName}({versionCode}).apk`。当前项目未启用 ABI 拆分，因此 ABI 标识为 `universal`。
-
-## 常见构建问题
-
-如果资源合并提示 `ic_launcher.webp` 与 `ic_launcher.png` 或 `ic_launcher_round.webp` 与 `ic_launcher_round.png` 重复，说明旧版本残留的 WebP 图标仍位于 `app/src/main/res/mipmap-*` 目录。当前项目统一使用从游戏 APK 提取的 PNG 图标。请删除各 `mipmap-*` 目录中的 `ic_launcher.webp` 和 `ic_launcher_round.webp`，保留对应 PNG 文件后重新构建。覆盖解压项目文件不会自动删除旧文件，更新时建议替换整个 `app/src/main/res/mipmap-*` 目录。
