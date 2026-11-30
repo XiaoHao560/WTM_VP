@@ -39,6 +39,9 @@ jobs:
           fi
           printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$GITHUB_WORKSPACE/xiaohao-app-key.keystore"
 
+      - name: 设置 Gradle Wrapper 执行权限
+        run: chmod +x gradlew
+
       - name: 编译 Release APK
         run: ./gradlew assembleRelease
         env:

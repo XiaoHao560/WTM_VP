@@ -37,6 +37,9 @@ jobs:
             echo "未配置 KEYSTORE_BASE64，Debug 构建将使用默认 Debug 签名"
           fi
 
+      - name: 设置 Gradle Wrapper 执行权限
+        run: chmod +x gradlew
+
       - name: 编译 Debug APK
         run: ./gradlew assembleDebug
         env:
