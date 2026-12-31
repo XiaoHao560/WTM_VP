@@ -85,6 +85,24 @@ ext {
         return null
     }
 
+    // 从 CI 触发的 Tag 名称中提取版本号 (无法解析则失败)
+    extractVersionFromTag = { String tagName ->
+    if (!tagName) {
+        throw new GradleException('GITHUB_REF 指向 Tag 构建，但是 Tag 名称为空，无法解析版本号')
+    }
+
+    def normalizedTag = tagName
+            .replaceFirst('^refs/tags/', '')
+            .trim()
+
+    def tagInfo = parseGitDescribe(normalizedTag)
+    if (tagInfo == null) {
+        throw new GradleException("无法从 Tag 解析版本号: ${tagName}")
+    }
+
+    return tagInfo.version
+}
+
     // 从 Git 信息生成 VersionCode，非 Git 源码包使用当天的基础编号
     def cachedVersionCode = null
     getGitVersionCode = {
