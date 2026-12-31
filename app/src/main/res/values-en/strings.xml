@@ -111,7 +111,7 @@
     <string name="monitor_running">Monitoring War Thunder Mobile</string>
     <string name="monitor_applied">Monitoring game. Applied pack: %1$s</string>
     <string name="monitor_notification_denied">Notification permission is not granted. The foreground service notification may not be visible normally</string>
-    <string name="fgs_special_use_subtype">Monitor the War Thunder Mobile process and apply or restore voice resources when the user enables automation</string>
+  <!--  <string name="fgs_special_use_subtype">Monitor the War Thunder Mobile process and apply or restore voice resources when the user enables automation</string>  -->
     <string name="shizuku_install_url">https://shizuku.rikka.app/</string>
     <string name="logs_category_hint">Log type</string>
     <string name="logs_category_app">App log</string>
